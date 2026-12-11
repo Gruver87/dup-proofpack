@@ -187,6 +187,18 @@ def _build_parser() -> argparse.ArgumentParser:
     exp.add_argument("--content", type=Path)
     exp.add_argument("--json", action="store_true")
 
+    exp_html = sub.add_parser(
+        "export-html",
+        help=(
+            "Write recipient HTML: browser SHA-256 drag-drop vs content_sha256 "
+            "(not full verify / not signatures / not PASS)"
+        ),
+    )
+    exp_html.add_argument("pack", type=Path)
+    exp_html.add_argument("-o", "--out", type=Path, help="Default: PACK/recipient_check.html")
+    exp_html.add_argument("--content", type=Path)
+    exp_html.add_argument("--json", action="store_true", help="Also print payload JSON")
+
     rh = sub.add_parser(
         "release-honesty",
         help=(
@@ -801,6 +813,24 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         return 0
 
+    if args.cmd == "export-html":
+        try:
+            from proofpack.export_html import ExportHtmlError, write_recipient_html
+
+            dest, payload = write_recipient_html(
+                args.pack, out=args.out, content_path=args.content
+            )
+            if args.json:
+                _emit_json(payload)
+            print(f"recipient_html: {dest}")
+            print(
+                "note: browser hash check only — not signatures/OTS/tip; not PASS"
+            )
+        except (ExportHtmlError, VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
     if args.cmd == "release-honesty":
         try:
             from proofpack.release_honesty import (
@@ -1040,7 +1070,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             _emit_json(hybrid.to_dict())
         else:
+            from proofpack.human_summary import format_verify_human
+
             print("=" * 64)
+            print(
+                format_verify_human(
+                    report,
+                    local_ok=bool(hybrid.local_ok),
+                    mode=str(hybrid.mode),
+                    hybrid_ok=hybrid.hybrid_ok,
+                )
+            )
             print(
                 f"VERIFY mode={hybrid.mode} local_ok={hybrid.local_ok} "
                 f"hybrid_ok={hybrid.hybrid_ok}"
@@ -1105,7 +1145,9 @@ def main(argv: list[str] | None = None) -> int:
             _emit_json(surface)
         else:
             from proofpack.attack_surface import AttackSurface, ResidualThreat, redteam_text
+            from proofpack.human_summary import format_redteam_human
 
+            print(format_redteam_human(surface, local_ok=bool(hybrid.local_ok)))
             threats = [
                 ResidualThreat(
                     id=str(t.get("id") or ""),

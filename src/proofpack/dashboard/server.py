@@ -181,6 +181,30 @@ def _require_payload(body: dict) -> tuple[dict, int]:
     }, 200
 
 
+def _export_html_payload(body: dict) -> tuple[dict, int]:
+    pack = str(body.get("pack") or "").strip()
+    if not pack:
+        return {"ok": False, "error": "pack required"}, 400
+    try:
+        from proofpack.export_html import ExportHtmlError, write_recipient_html
+
+        out = Path(str(body["out"])) if body.get("out") else None
+        dest, payload = write_recipient_html(
+            Path(pack),
+            out=out,
+            content_path=Path(str(body["content"])) if body.get("content") else None,
+        )
+    except (ExportHtmlError, VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {
+        "ok": True,
+        "path": str(dest),
+        "payload": payload,
+        "note_en": "Browser hash check only — not signatures/OTS/tip; not PASS.",
+        "note_ru": "Только проверка хеша в браузере — не подписи/OTS/tip; не PASS.",
+    }, 200
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = f"ProofPackDashboard/{__version__}"
 
@@ -232,6 +256,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                         "/api/share",
                         "/api/scorecard",
                         "/api/require",
+                        "/api/export-html",
                     ],
                 }
             )
@@ -284,6 +309,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/require":
             result, code = _require_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
+            return
+        if parsed.path == "/api/export-html":
+            result, code = _export_html_payload(body)
             status, payload, ctype = _json_bytes(result, code)
             self._send(status, payload, ctype)
             return

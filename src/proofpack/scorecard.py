@@ -236,8 +236,11 @@ def write_rail_scorecard(
 
 
 def format_scorecard_text(card: dict[str, Any]) -> str:
+    from proofpack.human_summary import format_scorecard_human
+
     lines = [
         "=" * 64,
+        format_scorecard_human(card),
         f"RAIL SCORECARD  schema={card.get('schema')}",
         f"pack={card.get('pack')}",
         f"evidence_class={card.get('evidence_class')}  "

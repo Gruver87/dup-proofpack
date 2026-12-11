@@ -7,17 +7,34 @@
 [![PyPI](https://img.shields.io/pypi/v/dup-proofpack.svg)](https://pypi.org/project/dup-proofpack/)
 [![Glama MCP](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
 
-**DUP Labs** · content integrity that refuses green theatre · **v0.9.3** · [presentation-ready](docs/PRESENTATION.md) · [PyPI](https://pypi.org/project/dup-proofpack/)
+**DUP ProofPack** is a cryptographic seal for files and AI-agent logs: it records
+what was hashed and signed, and **honestly lists what an attacker can still claim**
+after a green check. It refuses fake “all clear” grades.
 
-> Peers sell **valid**. DUP sells the **hole map**.
+> Not C2PA. Not “authentic”. Not PASS. Not SLSA theatre.
 
-Local + hybrid **fail-closed content seal**: SHA-256 packs, Residual Attack Surface,
-evidence triad, Rail Scorecard, Operator Policy Gate, key burn/rotate, lineage.
-Optional OpenTimestamps / RFC 3161 TSA / Rekor / DUP L1 tip-bind.
+Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.4**
 
-**Not C2PA. Not “authentic”. Not PASS. Not SLSA theatre.**
+---
 
-Repo: https://github.com/Gruver87/dup-proofpack
+## Try it (3 commands)
+
+```bash
+pip install dup-proofpack
+proofpack seal ./README.md --claim src=lab --close
+proofpack verify ./README.md.proofpack
+```
+
+`verify` (without `--json`) prints a short plain-language summary: what the seal
+protects, and which risks remain (for example local clock time). Use
+`proofpack scorecard ./README.md.proofpack` for the full hole map, or
+`proofpack export-html ./README.md.proofpack` for a browser page where a recipient
+can drag the original file and check the SHA-256 — **hash only**, not full verify.
+
+Optional: `uvx --from dup-proofpack proofpack mcp` · UI: `proofpack-ui` → http://127.0.0.1:8799/
+
+Wheel install is distribution only — see [`docs/PYPI.md`](docs/PYPI.md) /
+[`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md).
 
 ---
 
@@ -28,35 +45,13 @@ ProofPack answers: *“What can an adversary still claim after green verify?”*
 
 | Peer world | DUP ProofPack |
 |------------|---------------|
-| C2PA identity badges | **Refuse** — claim ≠ proof; RAS instead |
-| SLSA “builder good” | **Refuse** as trust theatre — honesty `export-intoto` + **Release Honesty** |
+| C2PA identity badges | **Refuse** — claim ≠ proof; residual risks instead |
+| SLSA “builder good” | **Refuse** as trust theatre — honesty export + Release Honesty |
 | `gh attestation verify` → valid | Same OIDC rail, **opposite** claim surface (`does_not_prove`) |
 | Green score / grade | **Hard refuse** — Scorecard has no `pass` / `score_percent` |
 | Missing evidence = ok | Triad: `unavailable ≠ satisfied` |
 
-Exclusive stack: **RAS** · **honesty ladder** · **hybrid abort** · **Release Honesty** ·
-**L1 ladder to honest `finalized`** · **Scorecard** · **Policy Gate** · **key lifecycle** · **lineage**.
-
----
-
-## 60-second start
-
-```bash
-# from source (dev):
-pip install -e ".[dev]"
-# or from PyPI after a published tag (distribution only — then verify wheel):
-# pip install dup-proofpack
-# docs/PYPI.md · docs/RELEASE_HONESTY.md
-
-proofpack doctor
-proofpack seal ./README.md --claim src=lab --close
-proofpack verify ./README.md.proofpack --json
-proofpack scorecard ./README.md.proofpack --json
-proofpack redteam ./README.md.proofpack
-```
-
-Windows desktop UI: `install.bat` → http://127.0.0.1:8799/  
-Explorer: `scripts/install_context_menu.ps1`
+Author terms (RAS, triad, scorecard, …): [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ---
 
@@ -65,13 +60,14 @@ Explorer: `scripts/install_context_menu.ps1`
 | Surface | Command / artifact | Honesty |
 |---------|-------------------|---------|
 | Seal | `proofpack seal` | bytes + claims; overwrite refused |
-| Verify | `proofpack verify` | `proves` / `does_not_prove` / triad |
+| Verify | `proofpack verify` | plain summary + `proves` / `does_not_prove` |
 | Hole map | `proofpack scorecard` | rails + `still_attackable[]` — no score |
+| Recipient HTML | `proofpack export-html` | browser SHA-256 vs seal — not signatures |
 | Operator contract | `proofpack require --policy` | `contract_met` ≠ PASS |
 | Key lifecycle | `key-burn` / `key-rotate` | local notices — not a CA CRL |
 | Lineage | `proofpack lineage` | walk `--prev` (local index) |
 | Release tool | `release-honesty` + tag `v*` | OIDC digest bind for wheel/sdist only |
-| Agents | MCP tools | scorecard / require / lineage / seal |
+| Agents | MCP tools | see [`docs/MCP.md`](docs/MCP.md) |
 
 Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 
@@ -90,13 +86,16 @@ Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 
 | Doc | Topic |
 |-----|--------|
-| [`docs/PEERS.md`](docs/PEERS.md) | Us vs C2PA / Sigstore / SLSA / OTS — what we borrow vs refuse |
+| [`docs/GLOSSARY.md`](docs/GLOSSARY.md) | Plain terms for RAS / triad / rails |
+| [`docs/MCP.md`](docs/MCP.md) | Agent tools quick-ref |
+| [`docs/PEERS.md`](docs/PEERS.md) | Us vs C2PA / Sigstore / SLSA / OTS |
 | [`docs/SCORECARD.md`](docs/SCORECARD.md) | Rail Scorecard — map of holes |
 | [`docs/POLICY_GATE.md`](docs/POLICY_GATE.md) | Operator Policy Gate |
-| [`docs/KEY_LIFECYCLE.md`](docs/KEY_LIFECYCLE.md) | Burn / rotate (answer to revocation lag) |
+| [`docs/KEY_LIFECYCLE.md`](docs/KEY_LIFECYCLE.md) | Burn / rotate |
 | [`docs/LINEAGE.md`](docs/LINEAGE.md) | `--prev` chain audit |
 | [`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md) | GitHub OIDC attest — not SLSA |
-| [`evidence/README.md`](evidence/README.md) | Self-sealed unit corpus (live rails = unavailable) |
+| [`docs/GLAMA.md`](docs/GLAMA.md) | MCP listing |
+| [`evidence/README.md`](evidence/README.md) | Self-sealed unit corpus |
 
 ---
 
@@ -105,17 +104,16 @@ Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 ```bash
 proofpack seal PATH --claim model=local --gap LOG_DROP=missing --close
 proofpack seal PATH --profile hybrid          # OTS + tip 2-of-3 required
-proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
-proofpack verify PACK --mode offline|online --json
-proofpack scorecard PACK --json               # hole map
+proofpack verify PACK                         # plain language + details
+proofpack verify PACK --json                  # machine / MCP unchanged
+proofpack scorecard PACK
+proofpack redteam PACK
+proofpack export-html PACK                    # recipient browser hash check
 proofpack require PACK --policy examples/operator_policy.bytes.json
 proofpack lineage PACK
 proofpack key-burn / key-rotate / key-status
-proofpack redteam PACK
 proofpack export-intoto PACK                  # honesty predicate (not SLSA Build)
 proofpack release-honesty dist
-proofpack release-honesty --hint ARTIFACT.whl
-proofpack anchor / anchor-tsa / anchor-rekor / dup-commit / dup-commit-upgrade
 pip install 'dup-proofpack[anchor]'           # OpenTimestamps extra
 ```
 
@@ -124,15 +122,13 @@ Optional FreeTSA + Rekor: `.\scripts\smoke_optional_rails.ps1` (refuse is honest
 
 ---
 
-## MCP (agents)
+## Install notes
 
-Stdio: `proofpack mcp` · PyPI: `uvx --from dup-proofpack proofpack mcp` · Docker: [`docs/GLAMA.md`](docs/GLAMA.md).
-
-`proofpack_hash` · `proofpack_verify` · `proofpack_redteam` · `proofpack_scorecard` ·
-`proofpack_require` · `proofpack_lineage` · `proofpack_diff` · `proofpack_journal_verify` ·
-`proofpack_policy_check` · `proofpack_seal_dry_run` · `proofpack_seal` (`confirm_write: true`)
-
-Glama (after Add Server): https://glama.ai/mcp/servers/Gruver87/dup-proofpack · [`glama.json`](glama.json).
+- **Core:** `pip install dup-proofpack` or `uvx --from dup-proofpack proofpack …` on
+  Linux / macOS / Windows — no `.bat` / `.ps1` required for seal/verify/MCP.
+- **Optional rails:** `[anchor]` (OpenTimestamps). Network refuse is honest.
+- **Windows extras only:** `install.bat` / Explorer context menu scripts — convenience,
+  not part of the seal path.
 
 ---
 
@@ -149,22 +145,12 @@ Author: **Uladzimir Dabranski (D.U.P.)** · Org: **DUP Labs**
 
 ---
 
-## Search keywords
-
-`content integrity` · `provenance` · `attestation` · `fail-closed` · `residual attack surface` ·
-`opentimestamps` · `sigstore` · `rekor` · `supply chain honesty` · `agent seal` · `MCP` ·
-`not C2PA` · `release honesty` · `dup labs` · `proofpack`
-
-Topics on GitHub (clickable): see repository **About → Topics**.
-
----
-
 ## What this is not
 
 C2PA · AI detection · SLSA-as-trust-theatre · “human-made” claims · Presenter/Radar/pin soak mix-in ·
 green scores · invented finality · 48h soak without a sealed pack.
 
-CI green ≠ soak. Optional rails ≠ required for local seal.
+CI green ≠ soak. Optional rails ≠ required for local seal. Glama TDQS ≠ PASS.
 
 ---
 

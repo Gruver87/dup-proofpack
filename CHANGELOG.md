@@ -4,6 +4,17 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+## 0.9.4 — 2026-12-11
+
+- **UX polish (fail-closed):** simpler README hero + 3-command start; glossary
+  [`docs/GLOSSARY.md`](docs/GLOSSARY.md); MCP one-liners [`docs/MCP.md`](docs/MCP.md).
+- **Human summaries** for `verify` / `scorecard` / `redteam` (console only) —
+  derived from the same honesty fields; `--json` unchanged.
+- **`proofpack export-html`** (+ dashboard `/api/export-html`): recipient HTML with
+  Web Crypto SHA-256 drag-drop vs `content_sha256`. Explicitly **not** full verify /
+  not signatures / not PASS.
+- Tests: `tests/test_ux_polish.py`. Still ≠ soak / ≠ PASS.
+
 ## 0.9.3 — 2026-12-11
 
 - **Glama TDQS:** MCP `TOOLS` enriched — `title`, when/when-not + sibling guidance, MCP
