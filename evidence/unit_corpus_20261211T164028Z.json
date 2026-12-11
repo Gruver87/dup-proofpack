@@ -1,0 +1,32 @@
+{
+  "schema": "proofpack.self_evidence.unit_corpus.v1",
+  "at": "2026-12-11T16:40:35.686359+00:00",
+  "pytest_cmd": [
+    "C:\\Users\\vovun\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+    "-m",
+    "pytest",
+    "tests/test_adversarial_corpus.py",
+    "tests/test_scorecard.py",
+    "tests/test_v09_operator_stack.py",
+    "-q",
+    "--tb=line"
+  ],
+  "returncode": 0,
+  "stdout_tail": ".................                                                        [100%]\n17 passed in 0.98s\n",
+  "stderr_tail": "",
+  "proves": [
+    "Listed unit/adversarial/operator-stack tests were executed on this machine",
+    "Exit code of that pytest invocation"
+  ],
+  "does_not_prove": [
+    "Live DUP mesh / finalized quorum",
+    "FreeTSA or public Rekor success",
+    "48h soak",
+    "PASS / authentic / SLSA / authorship"
+  ],
+  "live_mesh": "unavailable",
+  "live_freetsa": "unavailable",
+  "live_rekor": "unavailable",
+  "soak": "not_claimed",
+  "note": "Self-evidence pack — honesty about what was run. Missing live rails are unavailable, not satisfied."
+}

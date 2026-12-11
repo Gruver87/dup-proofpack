@@ -110,6 +110,54 @@ TOOLS = [
             "required": ["path", "confirm_write"],
         },
     },
+    {
+        "name": "proofpack_scorecard",
+        "description": (
+            "Fail-closed Rail Scorecard: triad rails + still_attackable + temporal_discord. "
+            "Never emits pass/score/ready. Peers sell valid; DUP sells the hole map."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack": {"type": "string"},
+                "content": {"type": "string"},
+                "mode": {"type": "string", "enum": ["offline", "online"]},
+            },
+            "required": ["pack"],
+        },
+    },
+    {
+        "name": "proofpack_require",
+        "description": (
+            "Operator Policy Gate: required_rails must be satisfied. "
+            "Returns contract_met + failed_rails — not a PASS/score."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack": {"type": "string"},
+                "policy": {"type": "string", "description": "Path to operator_policy.v1 JSON"},
+                "content": {"type": "string"},
+                "mode": {"type": "string", "enum": ["offline", "online"]},
+            },
+            "required": ["pack", "policy"],
+        },
+    },
+    {
+        "name": "proofpack_lineage",
+        "description": (
+            "Walk prev_manifest_sha256 lineage (local filesystem index only). "
+            "Broken/missing hops are holes — not authorship proof."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "pack": {"type": "string"},
+                "search_roots": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["pack"],
+        },
+    },
 ]
 
 
@@ -245,6 +293,53 @@ def _handle(name: str, arguments: dict) -> dict:
                 "manifest": result.manifest.to_dict(),
             }
         )
+
+    if name == "proofpack_scorecard":
+        pack = Path(str(arguments.get("pack") or ""))
+        content = arguments.get("content")
+        mode = str(arguments.get("mode") or "offline")
+        try:
+            from proofpack.scorecard import ScorecardError, build_rail_scorecard
+
+            card = build_rail_scorecard(
+                pack,
+                content_path=Path(content) if content else None,
+                mode=mode,
+            )
+        except (ScorecardError, VerifyError) as exc:
+            return _ok_text({"ok": False, "error": str(exc)})
+        return _ok_text({"ok": True, **card})
+
+    if name == "proofpack_require":
+        pack = Path(str(arguments.get("pack") or ""))
+        policy = Path(str(arguments.get("policy") or ""))
+        content = arguments.get("content")
+        mode = str(arguments.get("mode") or "offline")
+        try:
+            from proofpack.policy_gate import PolicyGateError, evaluate_policy_gate
+
+            result = evaluate_policy_gate(
+                pack,
+                policy,
+                content_path=Path(content) if content else None,
+                mode=mode,
+            )
+        except (PolicyGateError, VerifyError) as exc:
+            return _ok_text({"ok": False, "error": str(exc)})
+        return _ok_text({"ok": bool(result.get("contract_met")), **result})
+
+    if name == "proofpack_lineage":
+        pack = Path(str(arguments.get("pack") or ""))
+        roots_raw = arguments.get("search_roots") or []
+        roots = [Path(str(r)) for r in roots_raw] if isinstance(roots_raw, list) else []
+        try:
+            from proofpack.lineage import LineageError, audit_lineage
+
+            audit = audit_lineage(pack, search_roots=roots or None)
+        except (LineageError, OSError, ValueError, FileNotFoundError) as exc:
+            return _ok_text({"ok": False, "error": str(exc)})
+        ok = (audit.get("rail") or {}).get("status") != "contradicted"
+        return _ok_text({"ok": ok, **audit})
 
     return _ok_text({"ok": False, "error": f"unknown tool: {name}"})
 

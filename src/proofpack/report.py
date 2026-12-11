@@ -23,7 +23,12 @@ from proofpack.attack_surface import (
     build_attack_surface,
     compare_snapshot,
 )
-from proofpack.evidence import build_evidence_triad
+from proofpack.evidence import (
+    CONTRADICTED,
+    SATISFIED,
+    UNAVAILABLE,
+    build_evidence_triad,
+)
 from proofpack.manifest import compute_manifest_sha256
 from proofpack.merkle import merkle_root_hex
 from proofpack.registry_proof import verify_pack_inclusion
@@ -194,8 +199,15 @@ def build_honesty_report(
     ta["ots_bitcoind_verified"] = False
 
     evidence = _evidence_class(sig_v, witness_ok)
+    from proofpack.key_lifecycle import inspect_key_status
+
+    key_rail = inspect_key_status(m)
+    key_st = str(key_rail.get("status") or "")
     surface: AttackSurface = build_attack_surface(
-        m, evidence_class=evidence, temporal=temporal
+        m,
+        evidence_class=evidence,
+        temporal=temporal,
+        key_status=key_st,
     )
     snap_note = compare_snapshot(pack_dir, surface)
     if snap_note:
@@ -298,6 +310,16 @@ def build_honesty_report(
         rekor_status=rekor_st,
         dup_commit_status=dcommit_st,
     )
+    # Inject key_status into triad (operator-local lifecycle — not CA)
+    rails = dict(triad.get("rails") or {})
+    rails["key_status"] = dict(key_rail)
+    counts = {SATISFIED: 0, CONTRADICTED: 0, UNAVAILABLE: 0}
+    for r in rails.values():
+        st = str((r or {}).get("status") or UNAVAILABLE)
+        if st not in counts:
+            st = UNAVAILABLE
+        counts[st] = counts.get(st, 0) + 1
+    triad = {**triad, "rails": rails, "counts": counts}
 
     return HonestyReport(
         bytes_verdict=result.verdict,

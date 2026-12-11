@@ -1,0 +1,66 @@
+{
+  "schema": "proofpack.manifest.v1",
+  "tool_version": "0.9.0",
+  "status": "sealed",
+  "content_sha256": "a75ab1c9f0594a15b41388d4169b8593d9de81b1e6922cb58354e6dc3ed82897",
+  "size_bytes": 1102,
+  "source_path": "D:\\DUP_Projects\\dup-proofpack\\evidence\\unit_corpus_20261211T164028Z.json",
+  "source_name": "unit_corpus_20261211T164028Z.json",
+  "sealed_at": "2026-12-11T16:40:35.791689+00:00",
+  "claims": [
+    {
+      "key": "evidence_kind",
+      "value": "unit_corpus",
+      "kind": "claim"
+    },
+    {
+      "key": "live_mesh",
+      "value": "unavailable",
+      "kind": "claim"
+    },
+    {
+      "key": "live_freetsa",
+      "value": "unavailable",
+      "kind": "claim"
+    },
+    {
+      "key": "live_rekor",
+      "value": "unavailable",
+      "kind": "claim"
+    },
+    {
+      "key": "soak",
+      "value": "not_claimed",
+      "kind": "claim"
+    }
+  ],
+  "steps": [],
+  "gaps": [
+    {
+      "code": "live_mesh",
+      "detail": "not run in this harness",
+      "at": "2026-12-11T16:40:35.791490+00:00"
+    },
+    {
+      "code": "live_optional_rails",
+      "detail": "not run in this harness",
+      "at": "2026-12-11T16:40:35.791505+00:00"
+    }
+  ],
+  "embedded": true,
+  "files": [
+    {
+      "name": "unit_corpus_20261211T164028Z.json",
+      "sha256": "a75ab1c9f0594a15b41388d4169b8593d9de81b1e6922cb58354e6dc3ed82897",
+      "size_bytes": 1102
+    }
+  ],
+  "files_merkle_root": "5eff99490cfed116a1a64debd4388f661192a075af879fca8f8b218c19bc7e8f",
+  "prev_manifest_sha256": null,
+  "session_closed": true,
+  "closed_at": "2026-12-11T16:40:35.791697+00:00",
+  "manifest_sha256": "2593046a00c4bbb0878e63ed30e5bf0137c11c1e1270bb5b3c1420d6c0543395",
+  "notes": "sealed = content hash recorded at sealed_at. claims/steps are self-assertions, not proof of authorship or non-AI origin. manifest_sha256 covers the canonical manifest body (excludes itself + signature/witnesses). Local/witness signatures prove key possession only — never PASS/authentic/human-made. session_closed=false means endpoint of a run is unproven.",
+  "signature": null,
+  "witnesses": []
+}

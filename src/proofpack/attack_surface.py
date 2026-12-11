@@ -153,11 +153,33 @@ def build_attack_surface(
     evidence_class: str,
     temporal: TemporalState | None = None,
     session_closed: bool | None = None,
+    key_status: str | None = None,
 ) -> AttackSurface:
     """Deterministic residual threats from pack state (never empty)."""
     closed = manifest.session_closed if session_closed is None else session_closed
     threats: list[ResidualThreat] = []
     rails = build_rail_matrix(temporal)
+
+    # Key lifecycle (operator-local burn/revoke — not CA theatre)
+    ks = (key_status or "").lower()
+    if evidence_class != EVIDENCE_HASH_ONLY and ks in ("", "unavailable"):
+        _add(
+            threats,
+            id="unsigned_revocation_story",
+            severity="identity",
+            adversary_can="keep using a compromised signing key with no local burn/revoke notice",
+            because="key_status unavailable — no key_lifecycle.jsonl check satisfied",
+            mitigated_by="proofpack key-burn / key-rotate; scorecard key_status rail",
+        )
+    elif ks == "contradicted":
+        _add(
+            threats,
+            id="signing_key_burned",
+            severity="identity",
+            adversary_can="present seals signed by a key the operator already burned locally",
+            because="key_status=contradicted — local burn/revoke notice exists for signing pubkey",
+            mitigated_by="rotate to a fresh key; refuse packs from burned pubkeys",
+        )
 
     # Identity / key control
     if evidence_class == EVIDENCE_HASH_ONLY:
@@ -284,12 +306,15 @@ def build_attack_surface(
         )
 
     for note in rails.get("discord") or []:
+        # Stable id from note content (agents must not see shifting rail_discord_N)
+        note_s = str(note)
+        slug = "".join(ch if ch.isalnum() else "_" for ch in note_s.lower())[:48].strip("_")
         _add(
             threats,
-            id=f"rail_discord_{len(threats)}",
+            id=f"rail_discord_{slug or 'note'}",
             severity="temporal",
             adversary_can="exploit disagreement between time rails as ambiguity",
-            because=str(note),
+            because=note_s,
             mitigated_by="reconcile clock vs OTS vs tip; prefer anchored + quorum",
         )
 

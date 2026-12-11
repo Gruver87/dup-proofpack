@@ -1,6 +1,6 @@
 """DUP ProofPack — local fail-closed content seal (hashes + honest claims)."""
 
-__version__ = "0.8.9"
+__version__ = "0.9.0"
 
 # Honest vocabulary — never invent PASS / authentic / human-made
 STATUS_SEALED = "sealed"

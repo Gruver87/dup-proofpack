@@ -2,6 +2,25 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.9.0 — 2026-12-11
+
+Operator honesty stack (exclusive — not peer clones):
+
+- **Rail Scorecard** — `proofpack scorecard` (+ MCP `proofpack_scorecard`); triad + RAS +
+  `temporal_discord`; rails include `key_status`, `lineage`, optional Release Honesty.
+  Hard refuse of `pass` / `ready` / `score*` / grade.
+- **Operator Policy Gate** — `proofpack require PACK --policy` (+ MCP); `contract_met` +
+  `failed_rails` only — never a score. Docs: `docs/POLICY_GATE.md`.
+- **Key lifecycle** — `key-burn` / `key-rotate` / `key-status`; local `key_lifecycle.jsonl`;
+  triad `key_status`; RAS `unsigned_revocation_story` / `signing_key_burned`.
+  Docs: `docs/KEY_LIFECYCLE.md`. Not a CA CRL.
+- **Lineage audit** — `proofpack lineage` (+ MCP); walk `prev_manifest_sha256`.
+  Docs: `docs/LINEAGE.md`.
+- **Adversarial corpus** — `tests/test_adversarial_corpus.py` (offline mutate → contradicted).
+- **Self-evidence harness** — `scripts/seal_self_evidence.py` + `evidence/README.md`
+  (unit corpus sealed; live mesh/TSA/Rekor/soak deliberately `unavailable`/`not_claimed`).
+- Still deferred: offline Rekor trusted-root inclusion, PyPI publish, C2PA/SLSA theatre, Rust core.
+
 ## 0.8.9 — 2026-12-11
 
 - **Release Honesty (exclusive):** tag `v*` workflow attests wheel/sdist with

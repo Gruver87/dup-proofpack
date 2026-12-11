@@ -23,6 +23,13 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 4. **Local anti-backdate registry** + inclusion proof
 5. **Evidence triad** — never treat unavailable as satisfied
 6. **Release Honesty** — GitHub OIDC attest with `does_not_prove[]` (refuse SLSA theatre)
+7. **Fail-closed Rail Scorecard** — one operator artifact mapping all rails + RAS;
+   we do **not** give a green score — we give a map of holes. See [`SCORECARD.md`](SCORECARD.md)
+8. **Operator Policy Gate** — required rails contract (`require`) without PASS/score.
+   See [`POLICY_GATE.md`](POLICY_GATE.md)
+9. **Key lifecycle notices** — local burn/rotate rail (answer to C2PA revocation lag
+   without trust-list theatre). See [`KEY_LIFECYCLE.md`](KEY_LIFECYCLE.md)
+10. **Lineage audit** — walk `--prev` chain as triad. See [`LINEAGE.md`](LINEAGE.md)
 
 ## Optional rails landed in v0.8 (still not required for local/hybrid)
 
@@ -52,3 +59,5 @@ Experimental mesh (2026-12-11): ADR 0007-D prevote QC live — e2e `-RequireFina
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
 - Distinct signed Precommit wire (beyond interim prevote-QC) on Experimental
 - Rewriting ProofPack core to Rust
+- PyPI publish (distribution — not product USP; Release Honesty stays on GitHub Release)
+- C2PA embed / SLSA Build provenance theatre (deliberate refusal — conflicts with Release Honesty)

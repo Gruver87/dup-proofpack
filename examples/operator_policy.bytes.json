@@ -1,0 +1,5 @@
+{
+  "schema": "proofpack.operator_policy.v1",
+  "required_rails": ["bytes", "attack_surface"],
+  "note": "Minimal lab contract — integrity + RAS emission. Not PASS."
+}

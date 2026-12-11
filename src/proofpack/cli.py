@@ -215,6 +215,115 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print gh attestation verify command for ARTIFACT and exit",
     )
 
+    sc = sub.add_parser(
+        "scorecard",
+        help=(
+            "Fail-closed Rail Scorecard — triad + RAS map (no pass/score/ready). "
+            "Peers sell valid; DUP sells residual holes"
+        ),
+    )
+    sc.add_argument("pack", type=Path)
+    sc.add_argument("--content", type=Path)
+    sc.add_argument(
+        "--witness-threshold",
+        type=int,
+        default=0,
+        help="Require m distinct valid witness keys (0=no quorum gate)",
+    )
+    sc.add_argument(
+        "--witness-allowlist",
+        type=Path,
+        help="Authorized witness pubkey hex list (JSON or lines)",
+    )
+    sc.add_argument(
+        "--mode",
+        choices=(VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE),
+        default=VERIFY_MODE_OFFLINE,
+        help="offline = local only; online = OTS inspect + live DUP tip quorum",
+    )
+    sc.add_argument("--tip-quorum", type=int, default=2)
+    sc.add_argument(
+        "--release-artifact",
+        type=Path,
+        help="Optional wheel/sdist — check Release Honesty OIDC via gh attestation verify",
+    )
+    sc.add_argument(
+        "-o",
+        "--out",
+        type=Path,
+        help="Write scorecard.json (default: PACK/scorecard.json when --write)",
+    )
+    sc.add_argument(
+        "--write",
+        action="store_true",
+        help="Persist scorecard.json into the pack directory (or -o path)",
+    )
+    sc.add_argument("--json", action="store_true", help="Emit scorecard JSON on stdout")
+    sc.add_argument(
+        "--search-root",
+        action="append",
+        default=[],
+        dest="search_roots",
+        type=Path,
+        help="Extra roots for lineage index (repeatable)",
+    )
+
+    req = sub.add_parser(
+        "require",
+        help=(
+            "Operator Policy Gate — required rails must be satisfied "
+            "(contract, not a score/PASS)"
+        ),
+    )
+    req.add_argument("pack", type=Path)
+    req.add_argument(
+        "--policy",
+        type=Path,
+        required=True,
+        help="Operator policy JSON (proofpack.operator_policy.v1)",
+    )
+    req.add_argument("--content", type=Path)
+    req.add_argument("--mode", choices=(VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE), default=VERIFY_MODE_OFFLINE)
+    req.add_argument("--tip-quorum", type=int, default=2)
+    req.add_argument("--witness-threshold", type=int, default=0)
+    req.add_argument("--witness-allowlist", type=Path)
+    req.add_argument("--release-artifact", type=Path)
+    req.add_argument("--search-root", action="append", default=[], dest="search_roots", type=Path)
+    req.add_argument("--json", action="store_true")
+
+    lin = sub.add_parser(
+        "lineage",
+        help="Walk prev_manifest_sha256 chain (local index — not global history)",
+    )
+    lin.add_argument("pack", type=Path)
+    lin.add_argument("--search-root", action="append", default=[], dest="search_roots", type=Path)
+    lin.add_argument("--json", action="store_true")
+
+    kb = sub.add_parser(
+        "key-burn",
+        help="Record local burn notice for signing pubkey (not a CA CRL)",
+    )
+    kb.add_argument("--reason", default="")
+    kb.add_argument("--pubkey", dest="public_key_hex", help="Hex pubkey (default: current keygen key)")
+    kb.add_argument("--key-dir", type=Path)
+    kb.add_argument("--json", action="store_true")
+
+    kr = sub.add_parser(
+        "key-rotate",
+        help="Burn current pubkey notice + force-generate new Ed25519 keypair",
+    )
+    kr.add_argument("--reason", default="")
+    kr.add_argument("--key-dir", type=Path)
+    kr.add_argument("--json", action="store_true")
+
+    ks = sub.add_parser(
+        "key-status",
+        help="Inspect key_status triad for a pack (or current key vs lifecycle log)",
+    )
+    ks.add_argument("pack", type=Path, nargs="?", help="Optional pack to inspect")
+    ks.add_argument("--key-dir", type=Path)
+    ks.add_argument("--json", action="store_true")
+
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
     ver_p.add_argument("pack", type=Path)
     ver_p.add_argument("--content", type=Path)
@@ -722,6 +831,180 @@ def main(argv: list[str] | None = None) -> int:
                 "not pack seal / not L1 finality / not PASS / not SLSA"
             )
         except (OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.cmd == "scorecard":
+        try:
+            from proofpack.scorecard import (
+                ScorecardError,
+                build_rail_scorecard,
+                format_scorecard_text,
+                write_rail_scorecard,
+            )
+            from proofpack.sign import load_authorized_witness_keys
+
+            auth = None
+            thr = int(getattr(args, "witness_threshold", 0) or 0)
+            allow = getattr(args, "witness_allowlist", None)
+            if allow is not None:
+                auth = load_authorized_witness_keys(allow)
+            roots = list(getattr(args, "search_roots", None) or [])
+            kwargs = dict(
+                content_path=args.content,
+                mode=str(args.mode),
+                tip_quorum=int(args.tip_quorum),
+                witness_threshold=thr,
+                witness_authorized=auth,
+                release_artifact=getattr(args, "release_artifact", None),
+                search_roots=roots or None,
+            )
+            if args.write or args.out is not None:
+                dest, card = write_rail_scorecard(args.pack, out=args.out, **kwargs)
+            else:
+                card = build_rail_scorecard(args.pack, **kwargs)
+                dest = None
+            if args.json:
+                _emit_json(card)
+            else:
+                print(format_scorecard_text(card))
+                if dest is not None:
+                    print(f"wrote: {dest}")
+        except (ScorecardError, VerifyError, SignError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.cmd == "require":
+        try:
+            from proofpack.policy_gate import (
+                PolicyGateError,
+                evaluate_policy_gate,
+                format_policy_result_text,
+            )
+            from proofpack.sign import load_authorized_witness_keys
+
+            auth = None
+            thr = int(getattr(args, "witness_threshold", 0) or 0)
+            allow = getattr(args, "witness_allowlist", None)
+            if allow is not None:
+                auth = load_authorized_witness_keys(allow)
+            result = evaluate_policy_gate(
+                args.pack,
+                args.policy,
+                content_path=args.content,
+                mode=str(args.mode),
+                tip_quorum=int(args.tip_quorum),
+                witness_threshold=thr,
+                witness_authorized=auth,
+                release_artifact=getattr(args, "release_artifact", None),
+                search_roots=list(getattr(args, "search_roots", None) or []) or None,
+            )
+            if args.json:
+                _emit_json(result)
+            else:
+                print(format_policy_result_text(result))
+            return 0 if result.get("contract_met") else 1
+        except (PolicyGateError, VerifyError, SignError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+
+    if args.cmd == "lineage":
+        try:
+            from proofpack.lineage import LineageError, audit_lineage, format_lineage_text
+
+            audit = audit_lineage(
+                args.pack,
+                search_roots=list(getattr(args, "search_roots", None) or []) or None,
+            )
+            if args.json:
+                _emit_json(audit)
+            else:
+                print(format_lineage_text(audit))
+            rail = (audit.get("rail") or {}).get("status")
+            if rail == "contradicted":
+                return 1
+            return 0
+        except (LineageError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+
+    if args.cmd == "key-burn":
+        try:
+            from proofpack.key_lifecycle import KeyLifecycleError, burn_current_key
+
+            row = burn_current_key(
+                reason=str(args.reason or ""),
+                key_dir=args.key_dir,
+                public_key_hex=getattr(args, "public_key_hex", None),
+            )
+            if args.json:
+                _emit_json(row)
+            else:
+                print(
+                    f"KEY BURN recorded event_sha256={row.get('event_sha256')}\n"
+                    f"pubkey={row.get('public_key_hex')}\n"
+                    "note: local notice only — not a CA CRL / not global revocation"
+                )
+        except (KeyLifecycleError, SignError, OSError, ValueError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.cmd == "key-rotate":
+        try:
+            from proofpack.key_lifecycle import KeyLifecycleError, rotate_current_key
+
+            payload = rotate_current_key(reason=str(args.reason or ""), key_dir=args.key_dir)
+            if args.json:
+                _emit_json(payload)
+            else:
+                print(
+                    f"KEY ROTATE old={payload.get('old_public_key_hex')}\n"
+                    f"           new={payload.get('new_public_key_hex')}\n"
+                    f"{payload.get('note')}"
+                )
+        except (KeyLifecycleError, SignError, OSError, ValueError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.cmd == "key-status":
+        try:
+            from proofpack.key_lifecycle import (
+                KeyLifecycleError,
+                inspect_key_status,
+                is_pubkey_burned,
+            )
+            from proofpack.sign import load_keypair_info
+
+            if args.pack is not None:
+                man = load_manifest(find_pack_manifest(args.pack))
+                rail = inspect_key_status(man)
+                payload = {"pack": str(args.pack), "rail": rail}
+            else:
+                info = load_keypair_info(key_dir=args.key_dir)
+                burned = is_pubkey_burned(info.public_key_hex)
+                payload = {
+                    "public_key_hex": info.public_key_hex,
+                    "burned_locally": burned,
+                    "rail": {
+                        "status": "contradicted" if burned else "satisfied",
+                        "detail": (
+                            "current keygen pubkey has local burn/revoke notice"
+                            if burned
+                            else "current keygen pubkey has no local burn/revoke notice"
+                        ),
+                    },
+                    "note": "No pack given — status of local keygen key only",
+                }
+            if args.json:
+                _emit_json(payload)
+            else:
+                rail = payload.get("rail") or {}
+                print(f"key_status={rail.get('status')}: {rail.get('detail')}")
+        except (KeyLifecycleError, SignError, VerifyError, OSError, ValueError, FileNotFoundError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         return 0

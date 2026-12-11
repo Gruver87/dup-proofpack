@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.9  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.9.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -26,6 +26,10 @@ Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **
 `predicate/release-honesty/v1` (same Sigstore rail as peers, **opposite** claim
 surface — `does_not_prove` includes SLSA/PASS/L1). Verify:
 [`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
+**Rail Scorecard / Policy Gate / Key lifecycle / Lineage:** map of holes, operator
+contract (`require`), local burn/rotate notices, `--prev` walk — never a green score.
+Docs: [`SCORECARD.md`](docs/SCORECARD.md), [`POLICY_GATE.md`](docs/POLICY_GATE.md),
+[`KEY_LIFECYCLE.md`](docs/KEY_LIFECYCLE.md), [`LINEAGE.md`](docs/LINEAGE.md).  
 Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
 `capture=complete` without `--close` → `incomplete` + verify fails integrity.  
 Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
@@ -67,6 +71,10 @@ proofpack redteam PACK                     # still_attackable + rail discord
 proofpack export-intoto PACK               # honesty predicate Statement
 proofpack release-honesty dist             # CI: Release Honesty predicate for wheel/sdist
 proofpack release-honesty --hint ARTIFACT  # print gh attestation verify (OIDC, not SLSA)
+proofpack scorecard PACK --json            # Rail Scorecard: triad + RAS (no pass/score)
+proofpack require PACK --policy policy.json  # Operator contract (not PASS)
+proofpack lineage PACK                     # Walk --prev chain (local index)
+proofpack key-burn / key-rotate / key-status
 proofpack verify PACK --witness-threshold 2 --witness-allowlist keys.json
 proofpack anchor PACK                      # OpenTimestamps
 proofpack anchor-tsa PACK                  # optional RFC 3161 (TSA trust root)
@@ -87,7 +95,8 @@ pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 
 `proofpack_hash`, `proofpack_verify`, `proofpack_redteam`, `proofpack_diff`,  
 `proofpack_journal_verify`, `proofpack_policy_check`, `proofpack_seal_dry_run`,  
-`proofpack_seal` (**`confirm_write: true` required**).
+`proofpack_seal` (**`confirm_write: true` required**), `proofpack_scorecard`,  
+`proofpack_require`, `proofpack_lineage`.
 
 ## What this is not
 
