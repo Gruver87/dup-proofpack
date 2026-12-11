@@ -111,6 +111,14 @@ def _build_parser() -> argparse.ArgumentParser:
     wit_p.add_argument("--key-dir", type=Path, required=True)
     wit_p.add_argument("--json", action="store_true")
 
+    rt = sub.add_parser(
+        "redteam",
+        help="Residual Attack Surface — what an adversary can still assert after green verify",
+    )
+    rt.add_argument("pack", type=Path)
+    rt.add_argument("--content", type=Path)
+    rt.add_argument("--json", action="store_true")
+
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
     ver_p.add_argument("pack", type=Path)
     ver_p.add_argument("--content", type=Path)
@@ -507,8 +515,69 @@ def main(argv: list[str] | None = None) -> int:
             print("--- does not prove ---")
             for line in report.get("does_not_prove") or []:
                 print(f"  - {line}")
+            print(
+                f"--- still_attackable ({report.get('residual_count', 0)}) "
+                f"sha={report.get('attack_surface_sha256')} ---"
+            )
+            for t in report.get("still_attackable") or []:
+                print(f"  ! [{t.get('severity')}] {t.get('id')}: {t.get('adversary_can')}")
             print("=" * 64)
         return 0 if ok else 1
+
+    if args.cmd == "redteam":
+        try:
+            hybrid = verify_pack_modes(
+                args.pack,
+                content_path=args.content,
+                mode=VERIFY_MODE_OFFLINE,
+                journal=False,
+            )
+        except VerifyError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        report = hybrid.offline_report
+        surface = {
+            "schema": "proofpack.attack_surface.v1",
+            "residual_count": report.get("residual_count"),
+            "still_attackable": report.get("still_attackable") or [],
+            "rail_matrix": report.get("rail_matrix") or {},
+            "surface_sha256": report.get("attack_surface_sha256"),
+            "local_ok": hybrid.local_ok,
+            "evidence_class": report.get("evidence_class"),
+            "note": (
+                "Residual Attack Surface — what remains attackable after integrity. "
+                "Not a green badge. Peers omit this; ProofPack seals it."
+            ),
+        }
+        if args.json:
+            print(json.dumps(surface, indent=2, ensure_ascii=False))
+        else:
+            from proofpack.attack_surface import AttackSurface, ResidualThreat, redteam_text
+
+            threats = [
+                ResidualThreat(
+                    id=str(t.get("id") or ""),
+                    severity=str(t.get("severity") or "operational"),
+                    adversary_can=str(t.get("adversary_can") or ""),
+                    because=str(t.get("because") or ""),
+                    mitigated_by=t.get("mitigated_by"),
+                )
+                for t in (surface["still_attackable"] or [])
+            ]
+            text = redteam_text(
+                AttackSurface(
+                    residual_count=int(surface["residual_count"] or 0),
+                    still_attackable=threats,
+                    rail_matrix=dict(surface["rail_matrix"] or {}),
+                    surface_sha256=str(surface["surface_sha256"] or ""),
+                )
+            )
+            print(text)
+            if not hybrid.local_ok:
+                print("(note: local integrity not ok — residuals still listed)")
+        # Exit 0 even when residuals exist — residuals are honesty, not failure.
+        # Exit 1 only when integrity itself failed.
+        return 0 if hybrid.local_ok else 1
 
     if args.cmd == "diff":
         try:

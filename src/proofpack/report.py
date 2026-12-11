@@ -18,6 +18,11 @@ from proofpack import (
     TEMPORAL_UNANCHORED,
     VERIFY_OK,
 )
+from proofpack.attack_surface import (
+    AttackSurface,
+    build_attack_surface,
+    compare_snapshot,
+)
 from proofpack.manifest import compute_manifest_sha256
 from proofpack.merkle import merkle_root_hex
 from proofpack.sign import verify_signature, verify_witnesses
@@ -73,6 +78,10 @@ class HonestyReport:
     scope_dishonest: bool = False
     temporal_status: str = TEMPORAL_UNANCHORED
     temporal: dict[str, Any] = field(default_factory=dict)
+    still_attackable: list[dict[str, Any]] = field(default_factory=list)
+    rail_matrix: dict[str, Any] = field(default_factory=dict)
+    attack_surface_sha256: str | None = None
+    residual_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -167,13 +176,25 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
     ta["ots_external_time"] = temporal_status in (TEMPORAL_PENDING, TEMPORAL_ANCHORED)
     ta["ots_bitcoind_verified"] = False
 
+    evidence = _evidence_class(sig_v, witness_ok)
+    surface: AttackSurface = build_attack_surface(
+        m, evidence_class=evidence, temporal=temporal
+    )
+    snap_note = compare_snapshot(pack_dir, surface)
+    if snap_note:
+        note_parts.append(snap_note)
+    ta["residual_attack_surface_sealed"] = True
+    ta["byzantine_operator_defended"] = evidence == EVIDENCE_SIGNED_WITNESS and (
+        temporal_status in (TEMPORAL_PENDING, TEMPORAL_ANCHORED)
+    )
+
     return HonestyReport(
         bytes_verdict=result.verdict,
         signature_verdict=sig_v,
         witness_verdict=witness_verdict,
         manifest_hash_ok=mh_ok,
         merkle_ok=merkle_ok,
-        evidence_class=_evidence_class(sig_v, witness_ok),
+        evidence_class=evidence,
         claims_kind="claim",
         claim_count=len(m.claims),
         gap_count=len(m.gaps),
@@ -189,6 +210,10 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
         scope_dishonest=scope_dishonest,
         temporal_status=temporal_status,
         temporal=temporal_dict,
+        still_attackable=[t.to_dict() for t in surface.still_attackable],
+        rail_matrix=surface.rail_matrix,
+        attack_surface_sha256=surface.surface_sha256,
+        residual_count=surface.residual_count,
     )
 
 

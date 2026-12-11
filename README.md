@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.5.0  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.6.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -17,6 +17,7 @@ Repo: https://github.com/Gruver87/dup-proofpack
 | bytes | `ok` \| `mismatch` \| `missing` |
 
 Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **`trust_assumptions`**.  
+**Residual Attack Surface (фишка):** after green integrity, verify still emits deterministic **`still_attackable[]`** + **`rail_matrix`** (clock / registry / OTS / DUP tip + discord). Peers stop at valid/stamped; we map what an adversary can *still* assert. Snapshot: `attack_surface.json` (verify always recomputes).  
 Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
 `capture=complete` without `--close` → `incomplete` + verify fails integrity.  
 Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
@@ -54,6 +55,7 @@ proofpack seal PATH --profile hybrid       # OTS + tip 2-of-3 required
 proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
 proofpack verify PACK --mode offline --json
 proofpack verify PACK --mode online --json # live external re-check
+proofpack redteam PACK                     # still_attackable + rail discord
 proofpack anchor PACK
 proofpack registry --json
 pip install 'dup-proofpack[anchor]'        # OpenTimestamps
@@ -61,8 +63,8 @@ pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 
 ## MCP
 
-`proofpack_hash`, `proofpack_verify`, `proofpack_diff`, `proofpack_journal_verify`,  
-`proofpack_policy_check`, `proofpack_seal_dry_run`,  
+`proofpack_hash`, `proofpack_verify`, `proofpack_redteam`, `proofpack_diff`,  
+`proofpack_journal_verify`, `proofpack_policy_check`, `proofpack_seal_dry_run`,  
 `proofpack_seal` (**`confirm_write: true` required**).
 
 ## What this is not

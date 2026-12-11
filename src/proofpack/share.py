@@ -34,9 +34,14 @@ def build_share_payload(
         report = HonestyReport(
             bytes_verdict="missing",
             signature_verdict="unsigned",
+            witness_verdict="unsigned",
             manifest_hash_ok=None,
+            merkle_ok=None,
+            evidence_class="hash_only",
             claims_kind="claim",
             claim_count=len(manifest.claims),
+            gap_count=len(manifest.gaps),
+            session_closed=bool(manifest.session_closed),
             proves=[],
             does_not_prove=[],
             note=f"verify unavailable: {exc}",
@@ -89,6 +94,25 @@ def share_markdown(payload: dict[str, Any]) -> str:
     lines.append("## Does not prove")
     for p in r.get("does_not_prove") or []:
         lines.append(f"- {p}")
+    lines.append("")
+    lines.append("## Residual Attack Surface (still_attackable)")
+    lines.append(
+        f"_residuals: `{r.get('residual_count', 0)}` · "
+        f"`surface_sha256={r.get('attack_surface_sha256')}`_"
+    )
+    rails = r.get("rail_matrix") or {}
+    if rails:
+        lines.append(
+            f"- rails: clock=`{rails.get('local_clock')}` registry=`{rails.get('registry')}` "
+            f"ots=`{rails.get('ots')}` dup_tip=`{rails.get('dup_tip')}`"
+        )
+        for d in rails.get("discord") or []:
+            lines.append(f"- discord: {d}")
+    for t in r.get("still_attackable") or []:
+        lines.append(
+            f"- **[{t.get('severity')}]** `{t.get('id')}` — {t.get('adversary_can')} "
+            f"_(because: {t.get('because')})_"
+        )
     claims = m.get("claims") or []
     if claims:
         lines.append("")

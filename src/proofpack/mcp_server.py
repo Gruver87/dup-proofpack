@@ -40,6 +40,18 @@ TOOLS = [
         },
     },
     {
+        "name": "proofpack_redteam",
+        "description": (
+            "Residual Attack Surface: what an adversary can still assert after green verify. "
+            "Deterministic still_attackable + rail_matrix. Not a peer green badge."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"pack": {"type": "string"}, "content": {"type": "string"}},
+            "required": ["pack"],
+        },
+    },
+    {
         "name": "proofpack_diff",
         "description": "Diff two packs (same content hash vs claim story).",
         "inputSchema": {
@@ -132,6 +144,37 @@ def _handle(name: str, arguments: dict) -> dict:
         if mode == "online" and hybrid.hybrid_ok is False:
             ok = False
         return _ok_text({"ok": ok, **hybrid.to_dict()})
+
+    if name == "proofpack_redteam":
+        pack = Path(str(arguments.get("pack") or ""))
+        content = arguments.get("content")
+        try:
+            from proofpack.verify_online import verify_pack_modes
+
+            hybrid = verify_pack_modes(
+                pack,
+                content_path=Path(content) if content else None,
+                mode="offline",
+                journal=False,
+            )
+        except VerifyError as exc:
+            return _ok_text({"ok": False, "error": str(exc)})
+        report = hybrid.offline_report
+        return _ok_text(
+            {
+                "ok": hybrid.local_ok,
+                "schema": "proofpack.attack_surface.v1",
+                "residual_count": report.get("residual_count"),
+                "still_attackable": report.get("still_attackable") or [],
+                "rail_matrix": report.get("rail_matrix") or {},
+                "surface_sha256": report.get("attack_surface_sha256"),
+                "evidence_class": report.get("evidence_class"),
+                "note": (
+                    "Residual Attack Surface — honesty map after integrity. "
+                    "Residuals are not failures; empty residual would be dishonest."
+                ),
+            }
+        )
 
     if name == "proofpack_diff":
         try:

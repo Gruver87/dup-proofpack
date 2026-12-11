@@ -6,7 +6,14 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from proofpack import STATUS_INCOMPLETE, STATUS_SEALED
+from proofpack import (
+    EVIDENCE_HASH_ONLY,
+    EVIDENCE_SIGNED_LOCAL,
+    EVIDENCE_SIGNED_WITNESS,
+    STATUS_INCOMPLETE,
+    STATUS_SEALED,
+)
+from proofpack.attack_surface import build_attack_surface, save_attack_surface
 from proofpack.caps import CapsError, check_batch_count, check_embed_allowed, check_file_size, resolve_strict
 from proofpack.hashutil import sha256_file, sha256_text
 from proofpack.journal import append_event
@@ -239,6 +246,16 @@ def _finish(
             )
         save_temporal(pack, temporal)
 
+    # Residual Attack Surface snapshot (verify always recomputes; file is not trusted alone)
+    if manifest.witnesses:
+        _ev = EVIDENCE_SIGNED_WITNESS
+    elif manifest.signature:
+        _ev = EVIDENCE_SIGNED_LOCAL
+    else:
+        _ev = EVIDENCE_HASH_ONLY
+    surface = build_attack_surface(manifest, evidence_class=_ev, temporal=temporal)
+    save_attack_surface(pack, surface)
+
     zip_path = None
     if make_zip:
         zip_path = export_zip(pack)
@@ -260,6 +277,8 @@ def _finish(
                 "gaps": len(manifest.gaps),
                 "anchor_status": temporal.anchor_status,
                 "hybrid_external_ok": temporal.hybrid_external_ok,
+                "residual_count": surface.residual_count,
+                "attack_surface_sha256": surface.surface_sha256,
             }
         )
     return SealResult(
