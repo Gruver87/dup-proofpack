@@ -68,8 +68,16 @@ class SealResult:
 
 
 def _refuse_overwrite(pack: Path, *, allow_replace: bool) -> None:
+    """Refuse rewrite of an existing sealed or aborted pack.
+
+    Called from ``_finish`` after embed may have copied content into ``pack``,
+    so a non-empty directory alone is not a refuse signal.
+    """
     man = manifest_path(pack)
-    if man.is_file() and not allow_replace:
+    aborted = pack / "ABORTED.json"
+    if allow_replace:
+        return
+    if man.is_file() or aborted.is_file():
         raise SealError(
             f"refuse: pack already exists (anti-rewrite): {pack}. "
             "Choose a new -o path, use --prev lineage, or pass --allow-replace "
@@ -217,7 +225,16 @@ def _finish(
             temporal.dup_tip = fetch_dup_tip(quorum=q)
             temporal.receipts.extend(tip_receipts(temporal.dup_tip))
             save_temporal(pack, temporal)
-        except Exception as exc:  # noqa: BLE001
+        except ImportError as exc:
+            temporal.anchor_status = TEMPORAL_REFUSED
+            temporal.hybrid_external_ok = False
+            save_temporal(pack, temporal)
+            _abort_hybrid_pack(pack, profile)
+            raise SealError(
+                "refuse: DUP tip rail unavailable — install optional deps / check import "
+                f"({exc}). Not a silent network refuse."
+            ) from exc
+        except Exception as exc:  # noqa: BLE001 — transport / tip errors stay fail-closed
             temporal.anchor_status = TEMPORAL_REFUSED
             temporal.hybrid_external_ok = False
             save_temporal(pack, temporal)
@@ -234,7 +251,16 @@ def _finish(
             if temporal.anchor_status == TEMPORAL_PENDING:
                 pass
             save_temporal(pack, temporal)
-        except Exception as exc:  # noqa: BLE001
+        except ImportError as exc:
+            temporal.anchor_status = TEMPORAL_REFUSED
+            temporal.hybrid_external_ok = False
+            save_temporal(pack, temporal)
+            _abort_hybrid_pack(pack, profile)
+            raise SealError(
+                "refuse: OTS rail unavailable — pip install 'dup-proofpack[anchor]' "
+                f"({exc}). Import miss ≠ honest network refuse."
+            ) from exc
+        except Exception as exc:  # noqa: BLE001 — calendar / network refuse stays fail-closed
             temporal.anchor_status = TEMPORAL_REFUSED
             temporal.hybrid_external_ok = False
             save_temporal(pack, temporal)
@@ -324,12 +350,44 @@ def _finish(
 
 
 def _abort_hybrid_pack(pack: Path, profile: str) -> None:
-    """Hybrid fail-closed: remove partial pack so it cannot look sealed."""
+    """Hybrid fail-closed: do not leave a pack that looks sealed.
+
+    Prefer rename to ``*.ABORTED`` + ``ABORTED.json`` (verify refuses).
+    Only fall back to delete when rename fails.
+    """
     if profile != PROFILE_HYBRID:
         return
+    import json
     import shutil
+    from datetime import datetime, timezone
 
-    if pack.is_dir():
+    if not pack.is_dir():
+        return
+    marker = {
+        "schema": "proofpack.aborted.v1",
+        "reason": "hybrid_fail_closed",
+        "aborted_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "note": "Not a sealed pack. verify/find_pack_manifest must refuse.",
+    }
+    aborted_name = pack.name + ".ABORTED"
+    dest = pack.with_name(aborted_name)
+    try:
+        if dest.exists():
+            shutil.rmtree(dest)
+        pack.rename(dest)
+        (dest / "ABORTED.json").write_text(
+            json.dumps(marker, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        return
+    except OSError:
+        try:
+            (pack / "ABORTED.json").write_text(
+                json.dumps(marker, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
         shutil.rmtree(pack, ignore_errors=True)
 
 

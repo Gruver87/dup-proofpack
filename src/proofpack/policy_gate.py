@@ -41,11 +41,8 @@ class PolicyGateError(Exception):
     pass
 
 
-def load_operator_policy(path: Path) -> dict[str, Any]:
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise PolicyGateError(f"refuse: cannot load policy {path}: {exc}") from exc
+def normalize_operator_policy(raw: dict[str, Any]) -> dict[str, Any]:
+    """Validate operator_policy.v1 and require explicit quorum thresholds when needed."""
     if not isinstance(raw, dict):
         raise PolicyGateError("refuse: policy must be a JSON object")
     schema = str(raw.get("schema") or POLICY_SCHEMA)
@@ -76,7 +73,32 @@ def load_operator_policy(path: Path) -> dict[str, Any]:
             raise PolicyGateError(
                 f"refuse: policy must not contain {bad!r} — this is a contract, not a score"
             )
-    return {
+
+    tip_quorum: int | None = None
+    witness_threshold: int | None = None
+    if "tip_quorum" in raw and raw.get("tip_quorum") is not None:
+        try:
+            tip_quorum = int(raw["tip_quorum"])
+        except (TypeError, ValueError) as exc:
+            raise PolicyGateError("refuse: tip_quorum must be an integer") from exc
+    if "witness_threshold" in raw and raw.get("witness_threshold") is not None:
+        try:
+            witness_threshold = int(raw["witness_threshold"])
+        except (TypeError, ValueError) as exc:
+            raise PolicyGateError("refuse: witness_threshold must be an integer") from exc
+
+    if "witness" in rails and (witness_threshold is None or witness_threshold < 1):
+        raise PolicyGateError(
+            "refuse: required_rails includes 'witness' but witness_threshold>=1 is not set "
+            "in the policy — default 0 would paint a weak quorum green"
+        )
+    if "dup_tip" in rails and (tip_quorum is None or tip_quorum < 2):
+        raise PolicyGateError(
+            "refuse: required_rails includes 'dup_tip' but tip_quorum>=2 is not set "
+            "in the policy — hybrid tip honesty needs an explicit quorum"
+        )
+
+    out: dict[str, Any] = {
         "schema": POLICY_SCHEMA,
         "required_rails": rails,
         "note": str(
@@ -84,6 +106,19 @@ def load_operator_policy(path: Path) -> dict[str, Any]:
             or "Operator fail-closed contract — unmet rails are holes, not a grade."
         ),
     }
+    if tip_quorum is not None:
+        out["tip_quorum"] = tip_quorum
+    if witness_threshold is not None:
+        out["witness_threshold"] = witness_threshold
+    return out
+
+
+def load_operator_policy(path: Path) -> dict[str, Any]:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise PolicyGateError(f"refuse: cannot load policy {path}: {exc}") from exc
+    return normalize_operator_policy(raw)
 
 
 def evaluate_policy_gate(
@@ -100,14 +135,22 @@ def evaluate_policy_gate(
 ) -> dict[str, Any]:
     if isinstance(policy, Path):
         policy = load_operator_policy(policy)
+    else:
+        policy = normalize_operator_policy(policy)
     required = list(policy.get("required_rails") or [])
+    eff_tip = int(policy["tip_quorum"]) if "tip_quorum" in policy else tip_quorum
+    eff_wit = (
+        int(policy["witness_threshold"])
+        if "witness_threshold" in policy
+        else witness_threshold
+    )
     try:
         card = build_rail_scorecard(
             pack,
             content_path=content_path,
             mode=mode,
-            tip_quorum=tip_quorum,
-            witness_threshold=witness_threshold,
+            tip_quorum=eff_tip,
+            witness_threshold=eff_wit,
             witness_authorized=witness_authorized,
             release_artifact=release_artifact,
             search_roots=search_roots,

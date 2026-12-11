@@ -4,6 +4,15 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+- **Honesty fixes (code-reviewed, fail-closed):**
+  - `human_summary`: rail_matrix string adapter + hash_only wording (no false "Protected").
+  - MCP: `still_attackable` schema = objects; verify surfaces `residual_count` /
+    `does_not_prove`; scorecard `temporal_discord` typed as string array.
+  - Policy gate: `witness` / `dup_tip` require explicit `witness_threshold` /
+    `tip_quorum` in policy JSON.
+  - Hybrid abort: rename to `*.ABORTED` + `ABORTED.json` (verify refuses); tighter
+    anti-rewrite on non-empty pack dirs; ImportError ≠ network refuse on tip/OTS.
+  - `PROJECT_COMPLETE.md` version aligned to 0.9.4.
 - **Presenter sibling bridge (docs only + examples):** [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md),
   dual Cursor MCP example, `examples/operator_policy.presenter_render.json`.
   Two MCP servers — no merge; seal ≠ Media QA PASS. Optional Presenter script lives

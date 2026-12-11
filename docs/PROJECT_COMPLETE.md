@@ -1,7 +1,7 @@
 # Project completion gate — ProofPack
 
-**Verdict:** product stack for presentation is **complete** as of v0.9.1.  
-This is **not** a claim of PASS, mainnet, or 48h soak.
+**Verdict:** product stack for presentation is **complete** as of v0.9.4.  
+This is **not** a claim of PASS, mainnet, security audit, or 48h soak.
 
 ## Done (on disk / GitHub)
 

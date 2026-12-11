@@ -76,6 +76,31 @@ _OK_ERR = {
     },
     "required": ["ok"],
 }
+_STILL_ATTACKABLE_ITEM = {
+    "type": "object",
+    "description": (
+        "ResidualThreat object (id / severity / adversary_can / because / "
+        "mitigated_by). Not a string badge."
+    ),
+    "properties": {
+        "id": {"type": "string", "description": "Stable threat id."},
+        "severity": {"type": "string", "description": "Severity label (not a score)."},
+        "adversary_can": {
+            "type": "string",
+            "description": "What an adversary can still claim after green integrity.",
+        },
+        "because": {"type": "string", "description": "Why the residual remains."},
+        "mitigated_by": {
+            "type": "string",
+            "description": "Operator next step that narrows the residual (if any).",
+        },
+    },
+}
+_STILL_ATTACKABLE = {
+    "type": "array",
+    "items": _STILL_ATTACKABLE_ITEM,
+    "description": "Residual Attack Surface entries — hole map, not a grade.",
+}
 
 TOOLS = [
     {
@@ -136,9 +161,21 @@ TOOLS = [
             "type": "object",
             "properties": {
                 **_OK_ERR["properties"],
-                "local_ok": {"type": "boolean"},
+                "local_ok": {
+                    "type": "boolean",
+                    "description": "Integrity ladder ok — not PASS / not authorship.",
+                },
                 "hybrid_ok": {"type": ["boolean", "null"]},
                 "evidence_class": {"type": "string"},
+                "residual_count": {
+                    "type": "integer",
+                    "description": "Count of still_attackable residuals after verify.",
+                },
+                "does_not_prove": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Explicit non-claims (honesty surface).",
+                },
             },
             "required": ["ok"],
         },
@@ -172,7 +209,7 @@ TOOLS = [
                 **_OK_ERR["properties"],
                 "schema": {"type": "string"},
                 "residual_count": {"type": "integer"},
-                "still_attackable": {"type": "array", "items": {"type": "string"}},
+                "still_attackable": _STILL_ATTACKABLE,
                 "rail_matrix": {"type": "object"},
                 "surface_sha256": {"type": "string"},
                 "evidence_class": {"type": "string"},
@@ -399,8 +436,12 @@ TOOLS = [
             "properties": {
                 **_OK_ERR["properties"],
                 "rails": {"type": "object"},
-                "still_attackable": {"type": "array", "items": {"type": "string"}},
-                "temporal_discord": {"type": "object"},
+                "still_attackable": _STILL_ATTACKABLE,
+                "temporal_discord": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Temporal discord notes from rail_matrix.",
+                },
             },
             "required": ["ok"],
         },
@@ -519,7 +560,12 @@ def _handle(name: str, arguments: dict) -> dict:
         ok = hybrid.local_ok
         if mode == "online" and hybrid.hybrid_ok is False:
             ok = False
-        return _ok_text({"ok": ok, **hybrid.to_dict()})
+        payload = {"ok": ok, **hybrid.to_dict()}
+        report = hybrid.offline_report or {}
+        payload.setdefault("residual_count", report.get("residual_count"))
+        payload.setdefault("does_not_prove", list(report.get("does_not_prove") or []))
+        payload.setdefault("evidence_class", report.get("evidence_class"))
+        return _ok_text(payload)
 
     if name == "proofpack_redteam":
         pack = Path(str(arguments.get("pack") or ""))

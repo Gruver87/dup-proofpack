@@ -11,28 +11,48 @@ from typing import Any
 
 def _bytes_line(report: dict[str, Any]) -> str:
     verdict = str(report.get("bytes_verdict") or "")
+    ev = str(report.get("evidence_class") or "")
     if verdict == "ok":
+        if ev == "hash_only":
+            return (
+                "Bytes match the sealed hash (self-consistent integrity only). "
+                "Anyone who can write a local pack could produce this — not authorship. "
+                "Next: seal with --sign."
+            )
         return (
-            "Protected: file bytes match the sealed hash "
-            "(unchanged since seal — integrity only)."
+            "Bytes match the sealed hash "
+            "(unchanged since seal — integrity only, not authenticity)."
         )
     if verdict == "mismatch" or "mismatch" in verdict:
-        return "Not protected: bytes do NOT match the seal (file changed or wrong path)."
+        return "Bytes do NOT match the seal (file changed or wrong path)."
     if verdict == "missing" or "missing" in verdict:
         return "Cannot check bytes: content file missing (use --content or --embed at seal)."
     return f"Bytes check: {verdict or 'unknown'}."
 
 
+def _rail_matrix_str(matrix: Any, key: str) -> str:
+    """rail_matrix values are strings (attack_surface.build_rail_matrix), not dicts."""
+    if not isinstance(matrix, dict):
+        return ""
+    val = matrix.get(key)
+    if isinstance(val, dict):
+        # legacy / mistaken shapes — never treat as authoritative
+        return str(val.get("status") or val.get("state") or "")
+    return str(val or "")
+
+
 def _time_line(report: dict[str, Any]) -> str | None:
     temporal = str(report.get("temporal_status") or "")
     matrix = report.get("rail_matrix") or {}
-    local_clock = (matrix.get("local_clock") if isinstance(matrix, dict) else None) or {}
-    ots = (matrix.get("ots") if isinstance(matrix, dict) else None) or {}
-    if temporal in ("unanchored", "") or (
-        isinstance(local_clock, dict) and local_clock.get("present") and not (
-            isinstance(ots, dict) and ots.get("present")
-        )
-    ):
+    local_clock = _rail_matrix_str(matrix, "local_clock")
+    ots = _rail_matrix_str(matrix, "ots")
+    local_only = local_clock in ("present_as_claim", "claim_only_or_absent", "present") and ots in (
+        "",
+        "unanchored",
+        "absent",
+        "claim_only_or_absent",
+    )
+    if temporal in ("unanchored", "") or local_only:
         if temporal == "anchored":
             return None
         return (
@@ -51,6 +71,11 @@ def _time_line(report: dict[str, Any]) -> str | None:
         return (
             "Time: clock vs anchor discord — treat sealed_at as suspect. "
             "Reconcile OTS/tip; do not trust the local clock alone."
+        )
+    if temporal == "refused":
+        return (
+            "Time: external temporal rail refused (network/policy fail-closed). "
+            "That refuse is honesty — not a silent ok."
         )
     return f"Time rail: {temporal}."
 
@@ -182,13 +207,11 @@ def format_redteam_human(surface: dict[str, Any], *, local_ok: bool) -> str:
             "any residual list."
         )
     lines.extend(_threat_lines(list(surface.get("still_attackable") or []), limit=8))
-    matrix = surface.get("rail_matrix") or {}
-    if isinstance(matrix, dict):
-        ots = matrix.get("ots") or {}
-        if isinstance(ots, dict) and not ots.get("present"):
-            lines.append(
-                "Hint: no OTS rail — local clock time remains attackable. "
-                "Next: --anchor-ots"
-            )
+    ots = _rail_matrix_str(surface.get("rail_matrix") or {}, "ots")
+    if ots in ("", "unanchored", "absent", "claim_only_or_absent", "refused"):
+        lines.append(
+            "Hint: no confirmed OTS rail — local clock time remains attackable. "
+            "Next: --anchor-ots"
+        )
     lines.append("--- details ---")
     return "\n".join(lines)

@@ -41,7 +41,9 @@ def test_human_verify_mentions_bytes_and_risks(tmp_path: Path):
     )
     low = text.lower()
     assert "plain language" in low
-    assert "protected" in low or "bytes" in low
+    assert "bytes" in low or "hash" in low
+    # hash_only seals must not overclaim "protected" as authorship
+    assert "authorship" in low or "anyone who can write" in low or "integrity" in low
     assert "remaining risks" in low or "adversary" in low or "!" in text
     for bad in ("score_percent", "mainnet_ready"):
         assert bad not in low
@@ -69,11 +71,29 @@ def test_redteam_human_prefix(tmp_path: Path):
                 "mitigated_by": "--anchor-ots",
             }
         ],
-        "rail_matrix": {"ots": {"present": False}},
+        # Real rail_matrix uses strings, not nested dicts
+        "rail_matrix": {"ots": "unanchored", "local_clock": "present_as_claim"},
     }
     text = format_redteam_human(surface, local_ok=True)
     assert "--anchor-ots" in text
     assert "plain language" in text.lower()
+
+
+def test_time_line_reads_string_rail_matrix(tmp_path: Path):
+    pack = _seal(tmp_path)
+    from proofpack.verify_online import verify_pack_modes
+
+    hybrid = verify_pack_modes(pack, mode="offline", journal=False)
+    report = dict(hybrid.offline_report)
+    matrix = report.get("rail_matrix") or {}
+    assert isinstance(matrix.get("ots"), str) or matrix.get("ots") is None
+    text = format_verify_human(
+        report,
+        local_ok=bool(hybrid.local_ok),
+        mode=str(hybrid.mode),
+        hybrid_ok=hybrid.hybrid_ok,
+    )
+    assert "local" in text.lower() or "time" in text.lower() or "clock" in text.lower()
 
 
 def test_export_html_recipient_check(tmp_path: Path):
