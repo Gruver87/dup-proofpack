@@ -89,15 +89,15 @@ def test_dup_commit_mocked(tmp_path: Path, monkeypatch):
     assert receipt["response"]["ok"] is True
 
 
-def test_dup_commit_refuses_without_url(tmp_path: Path, monkeypatch):
+def test_dup_commit_default_mesh_url(monkeypatch):
     monkeypatch.delenv("PROOFPACK_DUP_COMMIT_URL", raising=False)
-    f = tmp_path / "d.txt"
-    f.write_text("x\n", encoding="utf-8")
-    r = seal_path(f, out=tmp_path / "d.proofpack", journal=False, register=False, close=True)
-    from proofpack.anchor_dup_commit import DupCommitError
+    from proofpack.anchor_dup_commit import DEFAULT_MESH_COMMIT_URL, commit_url
 
-    try:
-        stamp_pack_dup_commit(r.pack_dir)
-        assert False, "expected refuse"
-    except DupCommitError as exc:
-        assert "PROOFPACK_DUP_COMMIT_URL" in str(exc)
+    assert commit_url() == DEFAULT_MESH_COMMIT_URL
+
+
+def test_dup_commit_env_empty_disables_default(monkeypatch):
+    monkeypatch.setenv("PROOFPACK_DUP_COMMIT_URL", "")
+    from proofpack.anchor_dup_commit import commit_url
+
+    assert commit_url() is None

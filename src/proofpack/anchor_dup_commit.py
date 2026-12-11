@@ -27,9 +27,18 @@ class DupCommitError(Exception):
     pass
 
 
+DEFAULT_MESH_COMMIT_URL = "http://127.0.0.1:18180/proofpack/commit"
+
+
 def commit_url() -> str | None:
+    """Env override, else default prod-mesh miner intake (observation only)."""
     u = (os.environ.get("PROOFPACK_DUP_COMMIT_URL") or "").strip()
-    return u.rstrip("/") if u else None
+    if u:
+        return u.rstrip("/")
+    # Empty string env can disable default: PROOFPACK_DUP_COMMIT_URL=
+    if "PROOFPACK_DUP_COMMIT_URL" in os.environ:
+        return None
+    return DEFAULT_MESH_COMMIT_URL
 
 
 def build_commit_payload(temporal: TemporalState) -> dict[str, Any]:
@@ -94,8 +103,8 @@ def stamp_pack_dup_commit(
     endpoint = url or commit_url()
     if not endpoint:
         raise DupCommitError(
-            "refuse: set PROOFPACK_DUP_COMMIT_URL or pass url= "
-            "(L1 must expose a commit intake; ProofPack only submits)"
+            "refuse: no commit URL (pass url=, set PROOFPACK_DUP_COMMIT_URL, "
+            "or leave unset for default http://127.0.0.1:18180/proofpack/commit)"
         )
     payload = build_commit_payload(temporal)
     try:

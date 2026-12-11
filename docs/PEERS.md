@@ -26,10 +26,20 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 
 - **RFC 3161 TSA** — `proofpack anchor-tsa` / `--anchor-tsa` (`PROOFPACK_TSA_URL`, default FreeTSA). Trust = TSA key/chain; fails differently from OTS. OpenSSL verify when available.
 - **Public Rekor** — `proofpack anchor-rekor` / `--anchor-rekor`. Dedicated **ECDSA P-256** key (not Ed25519 seal key). Never required for local.
-- **DUP commit client** — `proofpack dup-commit` / `--dup-commit` + `PROOFPACK_DUP_COMMIT_URL`. Stores submission receipt only — **on-chain/mesh inclusion is L1 work**, not rewritten into ProofPack (and not a Rust rewrite of the seal tool).
+- **DUP commit client** — `proofpack dup-commit` / `--dup-commit`; default `http://127.0.0.1:18180/proofpack/commit`. Stores submission receipt only.
 
-## Still not in ProofPack (correct boundary)
+## L1 experimental intake (2026-12)
+
+Experimental node exposes tip-bound **observation** journal:
+
+- `POST /proofpack/commit` — accept `proofpack.dup_commit_request.v1`
+- `GET /proofpack/commit?commitment_sha256=…` — lookup
+- `GET /proofpack/journal` — verify hash chain
+
+Honesty: **not consensus inclusion / not finality**. On-chain mempool tx path still future work on L1.
+
+## Still deferred (correct boundary)
 
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
-- L1 consensus commit of `commitment.bin` inside `dup-protocol` itself
-- Rewriting ProofPack core to Rust (orchestration stays Python; L1 hot path stays where it is)
+- Consensus/mempool commit of `commitment.bin` (beyond node observation journal)
+- Rewriting ProofPack core to Rust
