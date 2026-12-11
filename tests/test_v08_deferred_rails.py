@@ -96,7 +96,7 @@ def test_dup_commit_mocked(tmp_path: Path, monkeypatch):
     payload = build_commit_payload(temporal)
     assert payload["commitment_sha256"] == temporal.commitment_sha256
 
-    def fake_submit(payload, *, url, timeout=20.0):
+    def fake_submit(payload, *, url, timeout=20.0, bearer_token=None):
         return {"ok": True, "tx_ref": "0xabc", "height": 7}
 
     monkeypatch.setattr("proofpack.anchor_dup_commit.submit_dup_commit", fake_submit)

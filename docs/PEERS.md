@@ -36,10 +36,12 @@ Experimental node exposes tip-bound **observation** journal:
 - `GET /proofpack/commit?commitment_sha256=…` — lookup
 - `GET /proofpack/journal` — verify hash chain
 
-Honesty: **not consensus inclusion / not finality**. On-chain mempool tx path still future work on L1.
+Honesty: **not consensus inclusion / not finality**.
+
+Optional L1 mempool path (Experimental, 2026-12): `enqueue_tx:true` + JWT + `feature_proofpack_tx` → operator-sponsored zero-value tx, `tx_ref_status=mempool_pending` only (not block inclusion / not finality).
 
 ## Still deferred (correct boundary)
 
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
-- Consensus/mempool commit of `commitment.bin` (beyond node observation journal)
+- Waiting for block inclusion / finality proof of `tx_ref` (beyond mempool_pending)
 - Rewriting ProofPack core to Rust

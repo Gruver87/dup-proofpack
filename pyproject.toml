@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dup-proofpack"
-version = "0.8.4"
+version = "0.8.5"
 description = "Local + hybrid fail-closed content seal — optional TSA/Rekor/DUP-commit rails, RAS, honesty triad. Not C2PA."
 readme = "README.md"
 requires-python = ">=3.11"

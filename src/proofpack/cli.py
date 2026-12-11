@@ -140,6 +140,11 @@ def _build_parser() -> argparse.ArgumentParser:
     anc_rek.add_argument("--json", action="store_true")
 
     anc_dc = sub.add_parser("dup-commit", help="POST commitment to PROOFPACK_DUP_COMMIT_URL")
+    anc_dc.add_argument(
+        "--enqueue-tx",
+        action="store_true",
+        help="Request L1 mempool enqueue (needs JWT + feature_proofpack_tx; pending != finality)",
+    )
     anc_dc.add_argument("pack", type=Path)
     anc_dc.add_argument("--url", type=str, help="Override PROOFPACK_DUP_COMMIT_URL")
     anc_dc.add_argument("--json", action="store_true")
@@ -548,18 +553,22 @@ def main(argv: list[str] | None = None) -> int:
         from proofpack.anchor_dup_commit import DupCommitError, stamp_pack_dup_commit
 
         try:
-            state = stamp_pack_dup_commit(args.pack, url=getattr(args, "url", None))
+            state = stamp_pack_dup_commit(
+                args.pack,
+                url=getattr(args, "url", None),
+                enqueue_tx=bool(getattr(args, "enqueue_tx", False)) or None,
+            )
         except DupCommitError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
-        print(
-            json.dumps(state.to_dict(), indent=2, ensure_ascii=False)
-            if args.json
-            else (
+        if args.json:
+            _emit_json(state.to_dict())
+        else:
+            print(
                 f"DUP-COMMIT {(state.dup_commit or {}).get('status')} "
-                f"tx={(state.dup_commit or {}).get('tx_ref')}"
+                f"tx={(state.dup_commit or {}).get('tx_ref')} "
+                f"tx_status={(state.dup_commit or {}).get('tx_ref_status')}"
             )
-        )
         return 0
 
     if args.cmd == "registry":

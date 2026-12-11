@@ -41,8 +41,12 @@ def commit_url() -> str | None:
     return DEFAULT_MESH_COMMIT_URL
 
 
-def build_commit_payload(temporal: TemporalState) -> dict[str, Any]:
-    return {
+def build_commit_payload(
+    temporal: TemporalState,
+    *,
+    enqueue_tx: bool = False,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "schema": "proofpack.dup_commit_request.v1",
         "commitment_sha256": temporal.commitment_sha256,
         "manifest_sha256": temporal.manifest_sha256,
@@ -53,6 +57,13 @@ def build_commit_payload(temporal: TemporalState) -> dict[str, Any]:
             "Not PASS / not endorsement of content truth."
         ),
     }
+    if enqueue_tx:
+        payload["enqueue_tx"] = True
+        payload["note"] = (
+            "Client requests observation + optional mempool enqueue (operator-sponsored). "
+            "tx_ref mempool_pending != finality != authorship != PASS."
+        )
+    return payload
 
 
 def submit_dup_commit(
@@ -60,17 +71,22 @@ def submit_dup_commit(
     *,
     url: str,
     timeout: float = 20.0,
+    bearer_token: str | None = None,
 ) -> dict[str, Any]:
     raw = json.dumps(payload).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "dup-proofpack-dup-commit/0.8",
+    }
+    token = (bearer_token or os.environ.get("PROOFPACK_DUP_COMMIT_JWT") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(
         url,
         data=raw,
         method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "dup-proofpack-dup-commit/0.8",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
@@ -95,6 +111,8 @@ def stamp_pack_dup_commit(
     *,
     url: str | None = None,
     timeout: float = 20.0,
+    enqueue_tx: bool | None = None,
+    bearer_token: str | None = None,
 ) -> TemporalState:
     pack_dir = Path(pack_dir)
     temporal = load_temporal(pack_dir)
@@ -106,9 +124,21 @@ def stamp_pack_dup_commit(
             "refuse: no commit URL (pass url=, set PROOFPACK_DUP_COMMIT_URL, "
             "or leave unset for default http://127.0.0.1:18180/proofpack/commit)"
         )
-    payload = build_commit_payload(temporal)
+    if enqueue_tx is None:
+        enqueue_tx = (os.environ.get("PROOFPACK_DUP_COMMIT_ENQUEUE") or "").strip().lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+    payload = build_commit_payload(temporal, enqueue_tx=bool(enqueue_tx))
     try:
-        receipt = submit_dup_commit(payload, url=endpoint, timeout=timeout)
+        receipt = submit_dup_commit(
+            payload,
+            url=endpoint,
+            timeout=timeout,
+            bearer_token=bearer_token,
+        )
     except DupCommitError:
         temporal.receipts.append(
             ExternalReceipt(
@@ -154,6 +184,8 @@ def stamp_pack_dup_commit(
         "url": endpoint,
         "receipt_file": COMMIT_RECEIPT,
         "tx_ref": receipt.get("tx_ref"),
+        "tx_ref_status": receipt.get("tx_ref_status"),
+        "enqueue_status": receipt.get("enqueue_status"),
         "height": receipt.get("height"),
         "tip_hash": receipt.get("tip_hash"),
         "receipt": receipt.get("receipt"),

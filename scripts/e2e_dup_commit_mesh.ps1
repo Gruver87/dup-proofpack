@@ -1,8 +1,11 @@
-﻿# Live e2e: seal -> dup-commit against prod mesh :18180 (observation intake).
-# Honesty: receipt != consensus finality / != PASS / != soak.
+﻿# Live e2e: seal -> dup-commit against prod mesh :18180.
+# Default: observation journal. -Enqueue: JWT + mempool_pending tx_ref.
+# Honesty: receipt / tx_ref != consensus finality / != PASS / != soak.
 param(
     [string]$CommitUrl = "http://127.0.0.1:18180/proofpack/commit",
-    [string]$Python = ""
+    [string]$Python = "",
+    [switch]$Enqueue,
+    [string]$JwtSecretEnvFile = "C:\Users\vovun\Desktop\Absolute_Blockchain_Experimental\.env"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +24,7 @@ if (-not $Python) {
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONUTF8 = "1"
 
-Write-Host "E2E ProofPack dup-commit -> $CommitUrl" -ForegroundColor Cyan
+Write-Host "E2E ProofPack dup-commit -> $CommitUrl enqueue=$Enqueue" -ForegroundColor Cyan
 $tmp = Join-Path $env:TEMP ("proofpack_e2e_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $demo = Join-Path $tmp "demo.txt"
@@ -32,19 +35,72 @@ Set-Content -Path $demo -Value ("proofpack-e2e " + (Get-Date).ToString("o")) -En
 if ($LASTEXITCODE -ne 0) { throw "seal failed" }
 
 $env:PROOFPACK_DUP_COMMIT_URL = $CommitUrl
-& $Python -m proofpack dup-commit $pack --json
+
+$dupArgs = @("-m", "proofpack", "dup-commit", $pack, "--json")
+if ($Enqueue) {
+    # Mint admin JWT from Experimental .env JWT_SECRET without printing the secret.
+    $mintPy = Join-Path $tmp "mint_jwt.py"
+    @"
+import os, time, secrets
+from pathlib import Path
+env_path = Path(r"$JwtSecretEnvFile")
+if env_path.is_file():
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, _, v = line.partition("=")
+        if k.strip() == "JWT_SECRET" and v.strip():
+            os.environ.setdefault("JWT_SECRET", v.strip().strip('"').strip("'"))
+            break
+secret = os.environ.get("JWT_SECRET", "").strip()
+if not secret:
+    raise SystemExit("JWT_SECRET missing for enqueue e2e")
+import jwt
+token = jwt.encode(
+    {
+        "address": "proofpack-e2e-admin",
+        "role": "admin",
+        "iat": time.time(),
+        "exp": time.time() + 3600,
+        "jti": secrets.token_hex(8),
+    },
+    secret,
+    algorithm="HS256",
+)
+print(token if isinstance(token, str) else token.decode("ascii"))
+"@ | Set-Content -Path $mintPy -Encoding utf8
+    $token = & $Python $mintPy
+    if ($LASTEXITCODE -ne 0 -or -not $token) { throw "mint admin JWT failed" }
+    $env:PROOFPACK_DUP_COMMIT_JWT = "$token".Trim()
+    $dupArgs += "--enqueue-tx"
+}
+
+& $Python @dupArgs
 if ($LASTEXITCODE -ne 0) { throw "dup-commit failed" }
 
-# Discard JSON on console (cp1251-safe via CLI); only check exit code
 & $Python -m proofpack verify $pack --json > $null 2>&1
 if ($LASTEXITCODE -ne 0) { throw "verify failed" }
 
 $receipt = Get-Content (Join-Path $pack "dup_commit_receipt.json") -Raw | ConvertFrom-Json
 if (-not $receipt.response.ok) { throw "receipt missing ok=true" }
 
-Write-Host "RESULT: OK" -ForegroundColor Green
-Write-Host "  pack=$pack"
-Write-Host "  height=$($receipt.response.height) tip=$($receipt.response.tip_hash)"
-Write-Host "  receipt=$($receipt.response.receipt)"
-Write-Host "  note: observation only — not consensus finality"
+if ($Enqueue) {
+    if (-not $receipt.response.tx_ref) { throw "enqueue expected tx_ref" }
+    if ($receipt.response.tx_ref_status -ne "mempool_pending") {
+        throw "expected tx_ref_status=mempool_pending got $($receipt.response.tx_ref_status)"
+    }
+    Write-Host "RESULT: OK" -ForegroundColor Green
+    Write-Host "  pack=$pack"
+    Write-Host "  height=$($receipt.response.height) tip=$($receipt.response.tip_hash)"
+    Write-Host "  receipt=$($receipt.response.receipt)"
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) status=mempool_pending"
+    Write-Host "  note: mempool_pending != block inclusion != finality"
+} else {
+    Write-Host "RESULT: OK" -ForegroundColor Green
+    Write-Host "  pack=$pack"
+    Write-Host "  height=$($receipt.response.height) tip=$($receipt.response.tip_hash)"
+    Write-Host "  receipt=$($receipt.response.receipt)"
+    Write-Host "  note: observation only — not consensus finality"
+}
 exit 0

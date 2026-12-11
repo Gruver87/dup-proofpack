@@ -2,6 +2,12 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.8.5 — 2026-12-11
+
+- DUP commit: optional `--enqueue-tx` / `PROOFPACK_DUP_COMMIT_ENQUEUE` + `PROOFPACK_DUP_COMMIT_JWT` for L1 mempool path.
+- Stores `tx_ref` / `tx_ref_status=mempool_pending` when L1 returns them (not finality).
+- e2e: `.\scripts\e2e_dup_commit_mesh.ps1 -Enqueue`.
+
 ## 0.8.4 — 2026-12-11
 
 - Docs honesty: `docs/PEERS.md` TSA/Rekor rows match landed v0.8 rails (no "strategy only" drift).

@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.4  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.5  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -66,6 +66,7 @@ proofpack anchor PACK                      # OpenTimestamps
 proofpack anchor-tsa PACK                  # optional RFC 3161 (TSA trust root)
 proofpack anchor-rekor PACK                # optional public Rekor (ECDSA key)
 proofpack dup-commit PACK                  # tip-bound L1 observation (default :18180/proofpack/commit)
+proofpack dup-commit PACK --enqueue-tx     # + mempool_pending tx_ref (JWT + feature_proofpack_tx)
 proofpack registry --json
 pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 # Live mesh e2e (observation only — not finality):
