@@ -291,10 +291,12 @@ def refresh_dup_commit_inclusion(
     url: str | None = None,
     timeout: float = 20.0,
 ) -> TemporalState:
-    """Query L1 for tx inclusion; update temporal.dup_commit honestly.
+    """Query L1 for tx inclusion / depth / finality; update temporal.dup_commit.
 
-    Maps L1 ``tx.status`` → included | mempool_pending | unavailable.
-    Never sets final/finalized.
+    Maps L1 ``tx.status`` → mempool_pending | included | confirmed_depth |
+    finalized | unavailable.
+
+    ``finalized`` only when L1 reports ``finality=quorum_live`` (never invented).
     """
     pack_dir = Path(pack_dir)
     temporal = load_temporal(pack_dir)
@@ -312,8 +314,25 @@ def refresh_dup_commit_inclusion(
     )
     tx_block = lookup.get("tx") if isinstance(lookup.get("tx"), dict) else {}
     status = str(tx_block.get("status") or "unavailable")
-    if status not in ("included", "mempool_pending", "unavailable"):
+    allowed = (
+        "included",
+        "confirmed_depth",
+        "finalized",
+        "mempool_pending",
+        "unavailable",
+    )
+    if status not in allowed:
         status = "unavailable"
+
+    finality_in = str(tx_block.get("finality") or "not_claimed")
+    # Fail-closed: never accept finalized without quorum_live label from L1
+    if status == "finalized" and finality_in != "quorum_live":
+        status = (
+            "confirmed_depth"
+            if int(tx_block.get("confirmations") or 0) > 0
+            else "included"
+        )
+    finality = "quorum_live" if status == "finalized" else "not_claimed"
 
     observed = utc_now()
     inclusion = {
@@ -323,15 +342,22 @@ def refresh_dup_commit_inclusion(
         "included_height": tx_block.get("included_height"),
         "block_hash": tx_block.get("block_hash"),
         "confirmations": tx_block.get("confirmations"),
+        "confirmations_required": tx_block.get("confirmations_required"),
         "tip_height": tx_block.get("tip_height"),
-        "finality": tx_block.get("finality") or "not_claimed",
+        "finality": finality,
+        "finality_detail": tx_block.get("finality_detail"),
+        "quorum_live": status == "finalized",
+        "finalized_height": tx_block.get("finalized_height"),
         "lookup": {
             "found": lookup.get("found"),
             "latest": lookup.get("latest"),
         },
         "observed_at": observed,
         "note": tx_block.get("note")
-        or "Live L1 lookup — included != finality != authorship != PASS.",
+        or (
+            "Live L1 lookup — included != confirmed_depth != finalized "
+            "!= authorship != PASS."
+        ),
     }
     (pack_dir / "dup_commit_inclusion.json").write_text(
         json.dumps(inclusion, indent=2, ensure_ascii=False) + "\n",
@@ -346,6 +372,7 @@ def refresh_dup_commit_inclusion(
         "inclusion_observed_at": observed,
     }
     # Append honesty receipt for the refresh observation
+    fin_label = inclusion["finality"]
     temporal.receipts.append(
         ExternalReceipt(
             kind="dup_commit_inclusion",
@@ -358,7 +385,7 @@ def refresh_dup_commit_inclusion(
                 or inclusion.get("tx_ref")
                 or "dup_commit_inclusion.json"
             ),
-            detail=f"live lookup status={status}; finality=not_claimed",
+            detail=f"live lookup status={status}; finality={fin_label}",
         )
     )
     save_temporal(pack_dir, temporal)

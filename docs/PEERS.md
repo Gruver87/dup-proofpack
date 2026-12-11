@@ -40,10 +40,11 @@ Honesty: **not consensus inclusion / not finality**.
 
 Optional L1 mempool path (Experimental, 2026-12): `enqueue_tx:true` + JWT + `feature_proofpack_tx` → operator-sponsored zero-value tx, `tx_ref_status=mempool_pending` only.
 
-Live inclusion lookup (2026-12): `GET /proofpack/commit?commitment_sha256=` returns `tx.status` = `included` | `mempool_pending` | `unavailable`; ProofPack `dup-commit-upgrade` stores it. **`finality: not_claimed`** (BFT finality quorum not claimed).
+Live inclusion lookup (2026-12): ladder `mempool_pending` → `included` → `confirmed_depth` → `finalized`.  
+`finalized` **only** when L1 `FinalityView.quorum_live` and height under finalized floor. Otherwise `finality: not_claimed`.
 
 ## Still deferred (correct boundary)
 
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
-- Claiming BFT/quorum finality for ProofPack `tx_ref` (needs live finality_quorum)
+- Mesh BFT Precommit QC arming on Experimental (Stage 2) so live `finalized` can appear
 - Rewriting ProofPack core to Rust

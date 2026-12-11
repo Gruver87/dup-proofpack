@@ -90,11 +90,13 @@ if ($Enqueue) {
     if ($receipt.response.tx_ref_status -ne "mempool_pending") {
         throw "expected tx_ref_status=mempool_pending got $($receipt.response.tx_ref_status)"
     }
-    Write-Host "  tx_ref=$($receipt.response.tx_ref) enqueue=mempool_pending — waiting for inclusion..."
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) enqueue=mempool_pending — waiting for confirmed_depth..."
     $incStatus = "unavailable"
     $incHeight = $null
     $incConf = $null
-    for ($i = 1; $i -le 12; $i++) {
+    $incFinality = "not_claimed"
+    # Wait long enough for tip to advance past confirmations_required (default 3)
+    for ($i = 1; $i -le 24; $i++) {
         Start-Sleep -Seconds 2
         & $Python -m proofpack dup-commit-upgrade $pack --json > (Join-Path $tmp "inc.json") 2> (Join-Path $tmp "inc_err.txt")
         $code = $LASTEXITCODE
@@ -103,26 +105,33 @@ if ($Enqueue) {
             $incStatus = [string]$inc.status
             $incHeight = $inc.included_height
             $incConf = $inc.confirmations
-            if ($inc.finality -and $inc.finality -ne "not_claimed") {
-                throw "honesty breach: finality must be not_claimed got $($inc.finality)"
+            $incFinality = [string]($inc.finality)
+            if ($incStatus -eq "finalized") {
+                if ($incFinality -ne "quorum_live") {
+                    throw "honesty breach: finalized requires finality=quorum_live got $incFinality"
+                }
+                break
             }
-            if ($incStatus -eq "included") { break }
+            if ($incFinality -and $incFinality -ne "not_claimed") {
+                throw "honesty breach: non-finalized status must have finality=not_claimed got $incFinality"
+            }
+            if ($incStatus -eq "confirmed_depth") { break }
         }
-        Write-Host "  wait $i/12 status=$incStatus exit=$code"
+        Write-Host "  wait $i/24 status=$incStatus conf=$incConf exit=$code"
     }
-    if ($incStatus -ne "included") {
+    if ($incStatus -notin @("confirmed_depth", "finalized")) {
         Write-Host "RESULT: PARTIAL" -ForegroundColor Yellow
         Write-Host "  pack=$pack"
-        Write-Host "  tx_ref=$($receipt.response.tx_ref) inclusion=$incStatus (not yet in block)"
-        Write-Host "  note: mempool_pending/unavailable != finality; not PASS"
+        Write-Host "  tx_ref=$($receipt.response.tx_ref) status=$incStatus conf=$incConf (need confirmed_depth)"
+        Write-Host "  note: included/mempool != confirmed_depth != finality; not PASS"
         exit 0
     }
     Write-Host "RESULT: OK" -ForegroundColor Green
     Write-Host "  pack=$pack"
     Write-Host "  height=$($receipt.response.height) tip=$($receipt.response.tip_hash)"
     Write-Host "  receipt=$($receipt.response.receipt)"
-    Write-Host "  tx_ref=$($receipt.response.tx_ref) included_height=$incHeight conf=$incConf"
-    Write-Host "  note: included != finality != authorship != PASS"
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) status=$incStatus included_height=$incHeight conf=$incConf finality=$incFinality"
+    Write-Host "  note: confirmed_depth/finalized != authorship != PASS (finalized only if quorum_live)"
 } else {
     Write-Host "RESULT: OK" -ForegroundColor Green
     Write-Host "  pack=$pack"

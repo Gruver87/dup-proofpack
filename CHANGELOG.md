@@ -2,6 +2,13 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.8.7 — 2026-12-11
+
+- Status ladder: `mempool_pending` → `included` → `confirmed_depth` → `finalized`.
+- `finalized` only when L1 reports `finality=quorum_live` (never invented locally).
+- RAS: `no_l1_finality_quorum` until finalized; `finality_not_authorship` residual after.
+- e2e `-Enqueue` waits for `confirmed_depth` (accepts `finalized` if present; does not require it).
+
 ## 0.8.6 — 2026-12-11
 
 - `dup-commit-upgrade`: live L1 GET resolves `tx` → included | mempool_pending | unavailable; writes `dup_commit_inclusion.json`.

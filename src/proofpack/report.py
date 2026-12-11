@@ -251,7 +251,18 @@ def build_honesty_report(
                     dcommit_st = str(insp["status"])
             except Exception:  # noqa: BLE001
                 pass
-        if dcommit_st == "included":
+        if dcommit_st == "finalized":
+            proves.append(
+                "L1 FinalityView.quorum_live and tx height under finalized floor "
+                "(finalized != authorship != PASS)"
+            )
+        elif dcommit_st == "confirmed_depth":
+            proves.append(
+                "L1 tip confirmations met configured depth "
+                "(confirmed_depth != finality)"
+            )
+            does_not.append("BFT/quorum finality of ProofPack tx_ref")
+        elif dcommit_st == "included":
             proves.append(
                 "L1 node observed tx_ref in a local block/receipt "
                 "(included != finality)"
@@ -263,11 +274,13 @@ def build_honesty_report(
     ta["rfc3161_tsa_trust_root"] = bool(temporal and temporal.tsa)
     ta["rekor_public_log"] = bool(temporal and temporal.rekor)
     _has_dcommit = bool(temporal and temporal.dup_commit)
-    _included = dcommit_st == "included"
+    _in_block = dcommit_st in ("included", "confirmed_depth", "finalized")
+    _finalized = dcommit_st == "finalized"
     # submission_only is false once live inclusion was observed (still not finality)
-    ta["dup_commit_submission_only"] = _has_dcommit and not _included
-    ta["dup_commit_inclusion_observed"] = _included
-    ta["dup_commit_finality_claimed"] = False
+    ta["dup_commit_submission_only"] = _has_dcommit and not _in_block
+    ta["dup_commit_inclusion_observed"] = _in_block
+    ta["dup_commit_confirmed_depth"] = dcommit_st == "confirmed_depth" or _finalized
+    ta["dup_commit_finality_claimed"] = _finalized
 
     triad = build_evidence_triad(
         bytes_verdict=result.verdict,

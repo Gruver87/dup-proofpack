@@ -344,14 +344,23 @@ def build_attack_surface(
         dc = temporal.dup_commit if isinstance(temporal.dup_commit, dict) else {}
         inc = dc.get("inclusion") if isinstance(dc.get("inclusion"), dict) else {}
         st = str(inc.get("status") or dc.get("tx_ref_status") or dc.get("status") or "")
-        if st == "included":
+        if st == "finalized":
+            _add(
+                threats,
+                id="finality_not_authorship",
+                severity="identity",
+                adversary_can="equate L1 quorum finality with authorship or PASS",
+                because="finalized proves height under quorum floor only",
+                mitigated_by="read proves/does_not_prove; never invent authenticity",
+            )
+        elif st in ("included", "confirmed_depth"):
             _add(
                 threats,
                 id="no_l1_finality_quorum",
                 severity="operational",
-                adversary_can="treat local block inclusion as BFT/quorum finality",
-                because="finality:not_claimed (inclusion != finality)",
-                mitigated_by="wait for live finality_quorum evidence — never invent PASS",
+                adversary_can="treat local block inclusion/depth as BFT/quorum finality",
+                because=f"status={st}; finality:not_claimed",
+                mitigated_by="wait for L1 quorum_live + status=finalized — never invent PASS",
             )
         elif st in ("mempool_pending", "submitted", "local_receipt_present", ""):
             _add(

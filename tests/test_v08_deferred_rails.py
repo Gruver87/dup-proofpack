@@ -148,19 +148,22 @@ def test_refresh_dup_commit_inclusion_mocked(tmp_path: Path, monkeypatch):
             "found": True,
             "tx": {
                 "ok": True,
-                "status": "included",
+                "status": "confirmed_depth",
                 "tx_ref": "ab" * 32,
                 "included_height": 10,
                 "block_hash": "ef" * 32,
-                "confirmations": 3,
+                "confirmations": 5,
+                "confirmations_required": 3,
                 "finality": "not_claimed",
+                "finality_detail": "local_path_only",
+                "quorum_live": False,
                 "note": "test",
             },
         }
 
     monkeypatch.setattr("proofpack.anchor_dup_commit.fetch_commitment_lookup", fake_lookup)
     state = refresh_dup_commit_inclusion(r.pack_dir, url="http://127.0.0.1:9/commit")
-    assert state.dup_commit["tx_ref_status"] == "included"
+    assert state.dup_commit["tx_ref_status"] == "confirmed_depth"
     assert state.dup_commit["inclusion"]["finality"] == "not_claimed"
     assert (r.pack_dir / "dup_commit_inclusion.json").is_file()
     # reload
@@ -183,5 +186,68 @@ def test_refresh_dup_commit_inclusion_mocked(tmp_path: Path, monkeypatch):
     vr = verify_pack(r.pack_dir)
     report = build_honesty_report(vr)
     assert report.trust_assumptions["dup_commit_inclusion_observed"] is True
+    assert report.trust_assumptions["dup_commit_confirmed_depth"] is True
     assert report.trust_assumptions["dup_commit_submission_only"] is False
     assert report.trust_assumptions["dup_commit_finality_claimed"] is False
+
+
+def test_refresh_finalized_requires_quorum_live(tmp_path: Path, monkeypatch):
+    from proofpack.anchor_dup_commit import refresh_dup_commit_inclusion, stamp_pack_dup_commit
+
+    f = tmp_path / "e.txt"
+    f.write_text("fin\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "e.proofpack", journal=False, register=False, close=True)
+
+    def fake_submit(payload, *, url, timeout=20.0, bearer_token=None):
+        return {
+            "ok": True,
+            "tx_ref": "ab" * 32,
+            "tx_ref_status": "mempool_pending",
+            "height": 9,
+            "receipt": "cd" * 32,
+        }
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.submit_dup_commit", fake_submit)
+    stamp_pack_dup_commit(r.pack_dir, url="http://127.0.0.1:9/commit")
+
+    def fake_lookup_bad(commitment_sha256, *, url=None, tx_ref=None, timeout=20.0):
+        return {
+            "ok": True,
+            "found": True,
+            "tx": {
+                "ok": True,
+                "status": "finalized",
+                "tx_ref": "ab" * 32,
+                "included_height": 10,
+                "confirmations": 9,
+                "finality": "not_claimed",  # dishonest — must be demoted
+            },
+        }
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.fetch_commitment_lookup", fake_lookup_bad)
+    state = refresh_dup_commit_inclusion(r.pack_dir, url="http://127.0.0.1:9/commit")
+    assert state.dup_commit["tx_ref_status"] != "finalized"
+    assert state.dup_commit["inclusion"]["finality"] == "not_claimed"
+
+    def fake_lookup_ok(commitment_sha256, *, url=None, tx_ref=None, timeout=20.0):
+        return {
+            "ok": True,
+            "found": True,
+            "tx": {
+                "ok": True,
+                "status": "finalized",
+                "tx_ref": "ab" * 32,
+                "included_height": 10,
+                "confirmations": 9,
+                "finality": "quorum_live",
+                "finality_detail": "quorum_certificate_reached",
+                "quorum_live": True,
+                "finalized_height": 12,
+            },
+        }
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.fetch_commitment_lookup", fake_lookup_ok)
+    state2 = refresh_dup_commit_inclusion(r.pack_dir, url="http://127.0.0.1:9/commit")
+    assert state2.dup_commit["tx_ref_status"] == "finalized"
+    assert state2.dup_commit["inclusion"]["finality"] == "quorum_live"
+    assert state2.dup_commit["inclusion"]["quorum_live"] is True
