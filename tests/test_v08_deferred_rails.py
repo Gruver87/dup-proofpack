@@ -119,3 +119,51 @@ def test_dup_commit_env_empty_disables_default(monkeypatch):
     from proofpack.anchor_dup_commit import commit_url
 
     assert commit_url() is None
+
+
+def test_refresh_dup_commit_inclusion_mocked(tmp_path: Path, monkeypatch):
+    from proofpack.anchor_dup_commit import refresh_dup_commit_inclusion, stamp_pack_dup_commit
+    from proofpack.seal import seal_path
+    from proofpack.temporal import load_temporal
+
+    f = tmp_path / "d.txt"
+    f.write_text("inc\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "d.proofpack", journal=False, register=False, close=True)
+
+    def fake_submit(payload, *, url, timeout=20.0, bearer_token=None):
+        return {
+            "ok": True,
+            "tx_ref": "ab" * 32,
+            "tx_ref_status": "mempool_pending",
+            "height": 9,
+            "receipt": "cd" * 32,
+        }
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.submit_dup_commit", fake_submit)
+    stamp_pack_dup_commit(r.pack_dir, url="http://127.0.0.1:9/commit")
+
+    def fake_lookup(commitment_sha256, *, url=None, tx_ref=None, timeout=20.0):
+        return {
+            "ok": True,
+            "found": True,
+            "tx": {
+                "ok": True,
+                "status": "included",
+                "tx_ref": "ab" * 32,
+                "included_height": 10,
+                "block_hash": "ef" * 32,
+                "confirmations": 3,
+                "finality": "not_claimed",
+                "note": "test",
+            },
+        }
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.fetch_commitment_lookup", fake_lookup)
+    state = refresh_dup_commit_inclusion(r.pack_dir, url="http://127.0.0.1:9/commit")
+    assert state.dup_commit["tx_ref_status"] == "included"
+    assert state.dup_commit["inclusion"]["finality"] == "not_claimed"
+    assert (r.pack_dir / "dup_commit_inclusion.json").is_file()
+    # reload
+    t2 = load_temporal(r.pack_dir)
+    assert t2 is not None
+    assert t2.dup_commit["inclusion"]["included_height"] == 10

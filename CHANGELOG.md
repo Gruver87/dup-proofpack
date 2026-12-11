@@ -2,6 +2,12 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.8.6 — 2026-12-11
+
+- `dup-commit-upgrade`: live L1 GET resolves `tx` → included | mempool_pending | unavailable; writes `dup_commit_inclusion.json`.
+- Always `finality: not_claimed`. Local receipt inspect relabeled `local_receipt_present` (not "satisfied" as inclusion).
+- e2e `-Enqueue` can wait/upgrade for inclusion observation.
+
 ## 0.8.5 — 2026-12-11
 
 - DUP commit: optional `--enqueue-tx` / `PROOFPACK_DUP_COMMIT_ENQUEUE` + `PROOFPACK_DUP_COMMIT_JWT` for L1 mempool path.

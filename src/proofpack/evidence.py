@@ -137,10 +137,14 @@ def build_evidence_triad(
 
     def _opt_rail(label: str, status: str) -> dict[str, str]:
         s = (status or "absent").lower()
-        if s in ("satisfied", "submitted", "submitted_unverified", "accepted"):
-            # submitted without crypto verify stays honest — not full satisfied
-            if s in ("submitted", "submitted_unverified"):
-                return _rail(SATISFIED, f"{label} receipt present ({s}); full verify may be pending")
+        if s in ("satisfied", "submitted", "submitted_unverified", "accepted", "included", "mempool_pending", "local_receipt_present"):
+            # submitted / local receipt / mempool without block stay honest — not finality
+            if s in ("submitted", "submitted_unverified", "local_receipt_present"):
+                return _rail(SATISFIED, f"{label} receipt present ({s}); inclusion/finality not claimed")
+            if s == "mempool_pending":
+                return _rail(SATISFIED, f"{label} mempool_pending (not block inclusion)")
+            if s == "included":
+                return _rail(SATISFIED, f"{label} included in local block view (finality not_claimed)")
             return _rail(SATISFIED, f"{label} {s}")
         if s in ("contradicted", "refused", "invalid"):
             return _rail(CONTRADICTED, f"{label} {s}")

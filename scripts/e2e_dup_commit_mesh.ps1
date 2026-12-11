@@ -90,12 +90,39 @@ if ($Enqueue) {
     if ($receipt.response.tx_ref_status -ne "mempool_pending") {
         throw "expected tx_ref_status=mempool_pending got $($receipt.response.tx_ref_status)"
     }
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) enqueue=mempool_pending — waiting for inclusion..."
+    $incStatus = "unavailable"
+    $incHeight = $null
+    $incConf = $null
+    for ($i = 1; $i -le 12; $i++) {
+        Start-Sleep -Seconds 2
+        & $Python -m proofpack dup-commit-upgrade $pack --json > (Join-Path $tmp "inc.json") 2> (Join-Path $tmp "inc_err.txt")
+        $code = $LASTEXITCODE
+        if (Test-Path (Join-Path $tmp "inc.json")) {
+            $inc = Get-Content (Join-Path $tmp "inc.json") -Raw | ConvertFrom-Json
+            $incStatus = [string]$inc.status
+            $incHeight = $inc.included_height
+            $incConf = $inc.confirmations
+            if ($inc.finality -and $inc.finality -ne "not_claimed") {
+                throw "honesty breach: finality must be not_claimed got $($inc.finality)"
+            }
+            if ($incStatus -eq "included") { break }
+        }
+        Write-Host "  wait $i/12 status=$incStatus exit=$code"
+    }
+    if ($incStatus -ne "included") {
+        Write-Host "RESULT: PARTIAL" -ForegroundColor Yellow
+        Write-Host "  pack=$pack"
+        Write-Host "  tx_ref=$($receipt.response.tx_ref) inclusion=$incStatus (not yet in block)"
+        Write-Host "  note: mempool_pending/unavailable != finality; not PASS"
+        exit 0
+    }
     Write-Host "RESULT: OK" -ForegroundColor Green
     Write-Host "  pack=$pack"
     Write-Host "  height=$($receipt.response.height) tip=$($receipt.response.tip_hash)"
     Write-Host "  receipt=$($receipt.response.receipt)"
-    Write-Host "  tx_ref=$($receipt.response.tx_ref) status=mempool_pending"
-    Write-Host "  note: mempool_pending != block inclusion != finality"
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) included_height=$incHeight conf=$incConf"
+    Write-Host "  note: included != finality != authorship != PASS"
 } else {
     Write-Host "RESULT: OK" -ForegroundColor Green
     Write-Host "  pack=$pack"

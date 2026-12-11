@@ -236,7 +236,148 @@ def inspect_dup_commit(pack_dir: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
     return {
         "ok": True,
-        "status": "satisfied",
+        "status": "local_receipt_present",
         "receipt": data,
-        "note": "Local receipt present — does not prove L1 inclusion/finality",
+        "note": (
+            "Local submission receipt file present — not L1 inclusion/finality. "
+            "Use dup-commit-upgrade for live included|mempool_pending|unavailable."
+        ),
     }
+
+
+def fetch_commitment_lookup(
+    commitment_sha256: str,
+    *,
+    url: str | None = None,
+    tx_ref: str | None = None,
+    timeout: float = 20.0,
+) -> dict[str, Any]:
+    """GET L1 /proofpack/commit?commitment_sha256= (optional tx_ref)."""
+    endpoint = (url or commit_url() or "").rstrip("/")
+    if not endpoint:
+        raise DupCommitError("refuse: no commit URL for inclusion lookup")
+    dig = str(commitment_sha256 or "").strip().lower()
+    if len(dig) != 64:
+        raise DupCommitError("refuse: commitment_sha256 must be 64 hex")
+    q = f"{endpoint}?commitment_sha256={dig}"
+    if tx_ref:
+        q += f"&tx_ref={str(tx_ref).strip().lower().replace('0x', '')}"
+    req = urllib.request.Request(
+        q,
+        method="GET",
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "dup-proofpack-dup-commit/0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise DupCommitError(f"refuse: lookup HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise DupCommitError(f"refuse: lookup network error: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise DupCommitError(f"refuse: lookup response not JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise DupCommitError("refuse: lookup response is not a JSON object")
+    return data
+
+
+def refresh_dup_commit_inclusion(
+    pack_dir: Path,
+    *,
+    url: str | None = None,
+    timeout: float = 20.0,
+) -> TemporalState:
+    """Query L1 for tx inclusion; update temporal.dup_commit honestly.
+
+    Maps L1 ``tx.status`` → included | mempool_pending | unavailable.
+    Never sets final/finalized.
+    """
+    pack_dir = Path(pack_dir)
+    temporal = load_temporal(pack_dir)
+    if temporal is None or not temporal.commitment_sha256:
+        raise DupCommitError("refuse: pack has no commitment — seal first")
+    if not temporal.dup_commit:
+        raise DupCommitError("refuse: no dup_commit state — run dup-commit first")
+
+    tx_ref = temporal.dup_commit.get("tx_ref")
+    lookup = fetch_commitment_lookup(
+        temporal.commitment_sha256,
+        url=url,
+        tx_ref=str(tx_ref) if tx_ref else None,
+        timeout=timeout,
+    )
+    tx_block = lookup.get("tx") if isinstance(lookup.get("tx"), dict) else {}
+    status = str(tx_block.get("status") or "unavailable")
+    if status not in ("included", "mempool_pending", "unavailable"):
+        status = "unavailable"
+
+    observed = utc_now()
+    inclusion = {
+        "schema": "proofpack.dup_commit_inclusion.v1",
+        "status": status,
+        "tx_ref": tx_block.get("tx_ref") or tx_ref,
+        "included_height": tx_block.get("included_height"),
+        "block_hash": tx_block.get("block_hash"),
+        "confirmations": tx_block.get("confirmations"),
+        "tip_height": tx_block.get("tip_height"),
+        "finality": tx_block.get("finality") or "not_claimed",
+        "lookup": {
+            "found": lookup.get("found"),
+            "latest": lookup.get("latest"),
+        },
+        "observed_at": observed,
+        "note": tx_block.get("note")
+        or "Live L1 lookup — included != finality != authorship != PASS.",
+    }
+    (pack_dir / "dup_commit_inclusion.json").write_text(
+        json.dumps(inclusion, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    temporal.dup_commit = {
+        **dict(temporal.dup_commit),
+        "tx_ref_status": status,
+        "inclusion": inclusion,
+        "inclusion_file": "dup_commit_inclusion.json",
+        "inclusion_observed_at": observed,
+    }
+    # Append honesty receipt for the refresh observation
+    temporal.receipts.append(
+        ExternalReceipt(
+            kind="dup_commit_inclusion",
+            url=(url or commit_url() or ""),
+            status=status,
+            observed_at=observed,
+            inclusion_ref=str(
+                inclusion.get("block_hash")
+                or inclusion.get("included_height")
+                or inclusion.get("tx_ref")
+                or "dup_commit_inclusion.json"
+            ),
+            detail=f"live lookup status={status}; finality=not_claimed",
+        )
+    )
+    save_temporal(pack_dir, temporal)
+    try:
+        from proofpack import EVIDENCE_HASH_ONLY, EVIDENCE_SIGNED_LOCAL, EVIDENCE_SIGNED_WITNESS
+        from proofpack.attack_surface import build_attack_surface, save_attack_surface
+        from proofpack.manifest import load_manifest
+        from proofpack.paths import find_pack_manifest
+
+        man = load_manifest(find_pack_manifest(pack_dir))
+        if man.witnesses:
+            ev = EVIDENCE_SIGNED_WITNESS
+        elif man.signature:
+            ev = EVIDENCE_SIGNED_LOCAL
+        else:
+            ev = EVIDENCE_HASH_ONLY
+        save_attack_surface(
+            pack_dir, build_attack_surface(man, evidence_class=ev, temporal=temporal)
+        )
+    except Exception:
+        pass
+    return temporal

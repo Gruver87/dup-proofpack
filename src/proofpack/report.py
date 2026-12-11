@@ -237,14 +237,27 @@ def build_honesty_report(
             pass
     if temporal and temporal.dup_commit:
         dcommit_st = str(temporal.dup_commit.get("status") or "submitted")
-        try:
-            from proofpack.anchor_dup_commit import inspect_dup_commit
+        inc = temporal.dup_commit.get("inclusion")
+        if isinstance(inc, dict) and inc.get("status"):
+            # Live L1 resolve wins over local-file-only inspect
+            dcommit_st = str(inc.get("status"))
+        else:
+            try:
+                from proofpack.anchor_dup_commit import inspect_dup_commit
 
-            insp = inspect_dup_commit(pack_dir)
-            if insp.get("status"):
-                dcommit_st = str(insp["status"])
-        except Exception:  # noqa: BLE001
-            pass
+                insp = inspect_dup_commit(pack_dir)
+                if insp.get("status"):
+                    dcommit_st = str(insp["status"])
+            except Exception:  # noqa: BLE001
+                pass
+        if dcommit_st == "included":
+            proves.append(
+                "L1 node observed tx_ref in a local block/receipt "
+                "(included != finality)"
+            )
+            does_not.append("BFT/quorum finality of ProofPack tx_ref")
+        elif dcommit_st == "mempool_pending":
+            does_not.append("block inclusion of dup-commit tx_ref (still mempool_pending)")
 
     ta["rfc3161_tsa_trust_root"] = bool(temporal and temporal.tsa)
     ta["rekor_public_log"] = bool(temporal and temporal.rekor)

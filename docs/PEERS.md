@@ -38,10 +38,12 @@ Experimental node exposes tip-bound **observation** journal:
 
 Honesty: **not consensus inclusion / not finality**.
 
-Optional L1 mempool path (Experimental, 2026-12): `enqueue_tx:true` + JWT + `feature_proofpack_tx` → operator-sponsored zero-value tx, `tx_ref_status=mempool_pending` only (not block inclusion / not finality).
+Optional L1 mempool path (Experimental, 2026-12): `enqueue_tx:true` + JWT + `feature_proofpack_tx` → operator-sponsored zero-value tx, `tx_ref_status=mempool_pending` only.
+
+Live inclusion lookup (2026-12): `GET /proofpack/commit?commitment_sha256=` returns `tx.status` = `included` | `mempool_pending` | `unavailable`; ProofPack `dup-commit-upgrade` stores it. **`finality: not_claimed`** (BFT finality quorum not claimed).
 
 ## Still deferred (correct boundary)
 
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
-- Waiting for block inclusion / finality proof of `tx_ref` (beyond mempool_pending)
+- Claiming BFT/quorum finality for ProofPack `tx_ref` (needs live finality_quorum)
 - Rewriting ProofPack core to Rust

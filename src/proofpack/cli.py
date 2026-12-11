@@ -149,6 +149,14 @@ def _build_parser() -> argparse.ArgumentParser:
     anc_dc.add_argument("--url", type=str, help="Override PROOFPACK_DUP_COMMIT_URL")
     anc_dc.add_argument("--json", action="store_true")
 
+    anc_up = sub.add_parser(
+        "dup-commit-upgrade",
+        help="Live L1 lookup: included|mempool_pending|unavailable (never invents finality)",
+    )
+    anc_up.add_argument("pack", type=Path)
+    anc_up.add_argument("--url", type=str, help="Override PROOFPACK_DUP_COMMIT_URL")
+    anc_up.add_argument("--json", action="store_true")
+
     reg = sub.add_parser("registry", help="Verify local anti-backdate seal registry chain")
     reg.add_argument("--json", action="store_true")
 
@@ -570,6 +578,28 @@ def main(argv: list[str] | None = None) -> int:
                 f"tx_status={(state.dup_commit or {}).get('tx_ref_status')}"
             )
         return 0
+
+    if args.cmd == "dup-commit-upgrade":
+        from proofpack.anchor_dup_commit import DupCommitError, refresh_dup_commit_inclusion
+
+        try:
+            state = refresh_dup_commit_inclusion(
+                args.pack, url=getattr(args, "url", None)
+            )
+        except DupCommitError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        inc = (state.dup_commit or {}).get("inclusion") or {}
+        if args.json:
+            _emit_json(inc if inc else state.to_dict())
+        else:
+            print(
+                f"DUP-COMMIT-UPGRADE status={inc.get('status')} "
+                f"height={inc.get('included_height')} conf={inc.get('confirmations')} "
+                f"finality={inc.get('finality')}"
+            )
+        # Exit 0 for included or mempool_pending; 1 for unavailable
+        return 0 if inc.get("status") in ("included", "mempool_pending") else 1
 
     if args.cmd == "registry":
         from proofpack.registry import verify_registry
