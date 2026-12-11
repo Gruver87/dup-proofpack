@@ -21,6 +21,14 @@ after a green check. It refuses fake “all clear” grades.
 
 Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.4**
 
+### Cinema (Presenter)
+
+[![Watch ProofPack cinema EN](https://raw.githubusercontent.com/Gruver87/dup-presenter/main/docs/media/dup-proofpack-cinema-en-thumb.jpg)](https://github.com/Gruver87/dup-presenter/releases/download/media-dup-proofpack-cinema/dup-proofpack-cinema-en.mp4)
+
+Flagship trailer (EN/RU, 1080p, Media QA `hard_fails=0`) rendered by [`dup-presenter`](https://github.com/Gruver87/dup-presenter):  
+[**`media-dup-proofpack-cinema`**](https://github.com/Gruver87/dup-presenter/releases/tag/media-dup-proofpack-cinema) · decks `dup-proofpack-cinema-en` / `-ru`.  
+**Honesty:** trailer ≠ PASS ≠ authentic ≠ soak. Optional seal after render: [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md).
+
 ---
 
 ## Try it (3 commands)
