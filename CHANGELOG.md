@@ -7,6 +7,7 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 - `dup-commit-upgrade`: live L1 GET resolves `tx` → included | mempool_pending | unavailable; writes `dup_commit_inclusion.json`.
 - Always `finality: not_claimed`. Local receipt inspect relabeled `local_receipt_present` (not "satisfied" as inclusion).
 - e2e `-Enqueue` can wait/upgrade for inclusion observation.
+- Honesty: `dup_commit_submission_only` clears when inclusion observed; RAS residuals `no_l1_block_inclusion` / `no_l1_finality_quorum`.
 
 ## 0.8.5 — 2026-12-11
 

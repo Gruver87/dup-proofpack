@@ -130,6 +130,7 @@ def build_honesty_report(
         merkle_ok = bool(recomputed and recomputed.lower() == m.files_merkle_root.lower())
 
     proves: list[str] = []
+    does_not: list[str] = list(DOES_NOT)
     if result.verdict == VERIFY_OK:
         proves.append(PROVES_HASH_OK)
     if mh_ok is True:
@@ -261,7 +262,12 @@ def build_honesty_report(
 
     ta["rfc3161_tsa_trust_root"] = bool(temporal and temporal.tsa)
     ta["rekor_public_log"] = bool(temporal and temporal.rekor)
-    ta["dup_commit_submission_only"] = bool(temporal and temporal.dup_commit)
+    _has_dcommit = bool(temporal and temporal.dup_commit)
+    _included = dcommit_st == "included"
+    # submission_only is false once live inclusion was observed (still not finality)
+    ta["dup_commit_submission_only"] = _has_dcommit and not _included
+    ta["dup_commit_inclusion_observed"] = _included
+    ta["dup_commit_finality_claimed"] = False
 
     triad = build_evidence_triad(
         bytes_verdict=result.verdict,
@@ -292,7 +298,7 @@ def build_honesty_report(
         gap_count=len(m.gaps),
         session_closed=bool(m.session_closed),
         proves=proves,
-        does_not_prove=list(DOES_NOT),
+        does_not_prove=does_not,
         trust_assumptions=ta,
         note="; ".join(note_parts),
         expected_sha256=result.expected_sha256,

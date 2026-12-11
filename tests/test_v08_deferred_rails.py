@@ -167,3 +167,21 @@ def test_refresh_dup_commit_inclusion_mocked(tmp_path: Path, monkeypatch):
     t2 = load_temporal(r.pack_dir)
     assert t2 is not None
     assert t2.dup_commit["inclusion"]["included_height"] == 10
+
+    from proofpack.attack_surface import build_attack_surface
+    from proofpack.manifest import load_manifest
+    from proofpack.report import build_honesty_report
+    from proofpack.verify import verify_pack
+
+    m = load_manifest(r.pack_dir / "manifest.json")
+    surface = build_attack_surface(m, evidence_class="hash_only", temporal=t2)
+    ids = {t.id for t in surface.still_attackable}
+    assert "no_l1_finality_quorum" in ids
+    assert "no_l1_block_inclusion" not in ids
+    assert "no_l1_commit_submission" not in ids
+
+    vr = verify_pack(r.pack_dir)
+    report = build_honesty_report(vr)
+    assert report.trust_assumptions["dup_commit_inclusion_observed"] is True
+    assert report.trust_assumptions["dup_commit_submission_only"] is False
+    assert report.trust_assumptions["dup_commit_finality_claimed"] is False

@@ -26,7 +26,7 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 
 - **RFC 3161 TSA** — `proofpack anchor-tsa` / `--anchor-tsa` (`PROOFPACK_TSA_URL`, default FreeTSA). Trust = TSA key/chain; fails differently from OTS. OpenSSL verify when available.
 - **Public Rekor** — `proofpack anchor-rekor` / `--anchor-rekor`. Dedicated **ECDSA P-256** key (not Ed25519 seal key). Never required for local.
-- **DUP commit client** — `proofpack dup-commit` / `--dup-commit`; default `http://127.0.0.1:18180/proofpack/commit`. Stores submission receipt only.
+- **DUP commit client** — `proofpack dup-commit` / `--dup-commit`; default `http://127.0.0.1:18180/proofpack/commit`. Receipt + optional mempool enqueue; `dup-commit-upgrade` for live inclusion (never invents finality).
 
 ## L1 experimental intake (2026-12)
 

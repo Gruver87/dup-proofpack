@@ -340,6 +340,28 @@ def build_attack_surface(
             because="no dup_commit receipt",
             mitigated_by="PROOFPACK_DUP_COMMIT_URL + --dup-commit (receipt!=finality)",
         )
+    else:
+        dc = temporal.dup_commit if isinstance(temporal.dup_commit, dict) else {}
+        inc = dc.get("inclusion") if isinstance(dc.get("inclusion"), dict) else {}
+        st = str(inc.get("status") or dc.get("tx_ref_status") or dc.get("status") or "")
+        if st == "included":
+            _add(
+                threats,
+                id="no_l1_finality_quorum",
+                severity="operational",
+                adversary_can="treat local block inclusion as BFT/quorum finality",
+                because="finality:not_claimed (inclusion != finality)",
+                mitigated_by="wait for live finality_quorum evidence — never invent PASS",
+            )
+        elif st in ("mempool_pending", "submitted", "local_receipt_present", ""):
+            _add(
+                threats,
+                id="no_l1_block_inclusion",
+                severity="operational",
+                adversary_can="claim on-chain inclusion from a local receipt or mempool_pending",
+                because=f"dup_commit status={st or 'receipt_only'} (not included)",
+                mitigated_by="proofpack dup-commit-upgrade (included != finality)",
+            )
 
     threats.sort(key=lambda t: (_severity_rank(t.severity), t.id))
     surface = AttackSurface(
