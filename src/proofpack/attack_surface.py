@@ -338,7 +338,7 @@ def build_attack_surface(
             severity="operational",
             adversary_can="never submit commitment.bin to DUP L1 intake",
             because="no dup_commit receipt",
-            mitigated_by="PROOFPACK_DUP_COMMIT_URL + --dup-commit (receipt≠finality)",
+            mitigated_by="PROOFPACK_DUP_COMMIT_URL + --dup-commit (receipt!=finality)",
         )
 
     threats.sort(key=lambda t: (_severity_rank(t.severity), t.id))

@@ -281,6 +281,6 @@ def inspect_tsa(pack_dir: Path) -> dict[str, Any]:
         "tsr_sha256": sha256_bytes(tsr.read_bytes()),
         "note": (
             "satisfied only if openssl verified against trusted CA. "
-            "unavailable ≠ contradicted."
+            "unavailable != contradicted."
         ),
     }

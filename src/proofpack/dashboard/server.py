@@ -177,8 +177,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "bind": "127.0.0.1",
                     "presets": list_presets(),
-                    "honesty_ru": "sealed ≠ authentic. claims ≠ proof.",
-                    "honesty_en": "sealed ≠ authentic. claims ≠ proof.",
+                    "honesty_ru": "sealed!=authentic. claims!=proof.",
+                    "honesty_en": "sealed!=authentic. claims!=proof.",
                 }
             )
             self._send(status, body, ctype)

@@ -172,7 +172,7 @@ def build_evidence_triad(
     return {
         "schema": "proofpack.evidence_triad.v1",
         "note": (
-            "satisfied≠authentic. contradicted≠unavailable. "
+            "satisfied!=authentic. contradicted!=unavailable. "
             "Borrowed from attestation-verifier practice; ProofPack keeps the distinction."
         ),
         "counts": counts,

@@ -1,5 +1,5 @@
 ﻿# Live e2e: seal -> dup-commit against prod mesh :18180 (observation intake).
-# Honesty: receipt ≠ consensus finality / ≠ PASS / ≠ soak.
+# Honesty: receipt != consensus finality / != PASS / != soak.
 param(
     [string]$CommitUrl = "http://127.0.0.1:18180/proofpack/commit",
     [string]$Python = ""
@@ -18,6 +18,9 @@ if (-not $Python) {
     }
 }
 
+$env:PYTHONIOENCODING = "utf-8"
+$env:PYTHONUTF8 = "1"
+
 Write-Host "E2E ProofPack dup-commit -> $CommitUrl" -ForegroundColor Cyan
 $tmp = Join-Path $env:TEMP ("proofpack_e2e_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $tmp | Out-Null
@@ -32,7 +35,8 @@ $env:PROOFPACK_DUP_COMMIT_URL = $CommitUrl
 & $Python -m proofpack dup-commit $pack --json
 if ($LASTEXITCODE -ne 0) { throw "dup-commit failed" }
 
-& $Python -m proofpack verify $pack --json | Out-Null
+# Discard JSON on console (cp1251-safe via CLI); only check exit code
+& $Python -m proofpack verify $pack --json > $null 2>&1
 if ($LASTEXITCODE -ne 0) { throw "verify failed" }
 
 $receipt = Get-Content (Join-Path $pack "dup_commit_receipt.json") -Raw | ConvertFrom-Json

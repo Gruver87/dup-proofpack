@@ -26,6 +26,24 @@ from proofpack.verify_online import verify_pack_modes
 from proofpack.watch import WatchError, watch_pack
 
 
+def _configure_stdio() -> None:
+    """Windows cp1251 consoles cannot print U+2260 etc. Prefer UTF-8; never crash print."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
+
+def _emit_json(payload: object) -> None:
+    """Print JSON without dying on legacy Windows code pages."""
+    text = json.dumps(payload, indent=2, ensure_ascii=False)
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(json.dumps(payload, indent=2, ensure_ascii=True))
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="proofpack",
@@ -238,19 +256,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _print_seal(result, *, as_json: bool) -> None:
     if as_json:
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "dry_run": result.dry_run,
-                    "pack_dir": str(result.pack_dir),
-                    "manifest_path": str(result.manifest_path),
-                    "zip_path": str(result.zip_path) if result.zip_path else None,
-                    "manifest": result.manifest.to_dict(),
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
+        _emit_json(
+            {
+                "ok": True,
+                "dry_run": result.dry_run,
+                "pack_dir": str(result.pack_dir),
+                "manifest_path": str(result.manifest_path),
+                "zip_path": str(result.zip_path) if result.zip_path else None,
+                "manifest": result.manifest.to_dict(),
+            }
         )
         return
     head = "DRY-RUN" if result.dry_run else "SEALED"
@@ -266,7 +280,7 @@ def _print_seal(result, *, as_json: bool) -> None:
     print(f"pack:            {result.pack_dir}")
     if result.zip_path:
         print(f"zip:             {result.zip_path}")
-    print("claims are self-assertions — not authorship proof.")
+    print("claims are self-assertions - not authorship proof.")
     print("=" * 64)
 
 
@@ -284,6 +298,7 @@ def _merge_agent_claims(args) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     parser = _build_parser()
     args = parser.parse_args(argv)
 
@@ -304,9 +319,9 @@ def main(argv: list[str] | None = None) -> int:
             ),
         }
         if args.json:
-            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            _emit_json(payload)
         else:
-            print(f"ProofPack {__version__} — doctor OK")
+            print(f"ProofPack {__version__} - doctor OK")
             print(f"schema: {payload['schema']}")
             print(f"signing: {'available' if payload['crypto_signing'] else 'unavailable'}")
             print(payload["honesty"])
@@ -315,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "policy":
         result = policy_check_payload(args.claims, args.steps)
         if args.json:
-            print(json.dumps(result, indent=2, ensure_ascii=False))
+            _emit_json(result)
         else:
             print("POLICY OK" if result["ok"] else f"REFUSE: {result.get('error')}")
         return 0 if result["ok"] else 2
@@ -327,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if result.get("ok") else 1
         events = read_events(limit=args.limit)
         if args.json:
-            print(json.dumps({"events": events}, indent=2, ensure_ascii=False))
+            _emit_json({"events": events})
         else:
             for e in events:
                 print(
@@ -578,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         if args.json:
-            print(json.dumps({"ok": True, "manifest": manifest.to_dict()}, indent=2, ensure_ascii=False))
+            _emit_json({"ok": True, "manifest": manifest.to_dict()})
         else:
             print(f"WITNESS OK  witnesses={len(manifest.witnesses)}")
         return 0
@@ -634,7 +649,7 @@ def main(argv: list[str] | None = None) -> int:
         elif hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is True and thr <= 0:
             ok = True
         if args.json:
-            print(json.dumps(hybrid.to_dict(), indent=2, ensure_ascii=False))
+            _emit_json(hybrid.to_dict())
         else:
             print("=" * 64)
             print(
@@ -698,7 +713,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
         }
         if args.json:
-            print(json.dumps(surface, indent=2, ensure_ascii=False))
+            _emit_json(surface)
         else:
             from proofpack.attack_surface import AttackSurface, ResidualThreat, redteam_text
 
@@ -733,7 +748,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, FileNotFoundError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        _emit_json(payload)
         return 0
 
     if args.cmd == "watch":

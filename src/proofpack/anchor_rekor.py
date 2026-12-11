@@ -234,6 +234,6 @@ def inspect_rekor(pack_dir: Path) -> dict[str, Any]:
         "has_inclusion_proof_field": has_proof,
         "note": (
             "Full RFC6962 inclusion check against Sigstore trusted root is optional follow-up; "
-            "presence of proof fields ≠ authentic content."
+            "presence of proof fields != authentic content."
         ),
     }
