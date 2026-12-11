@@ -1,5 +1,11 @@
 # DUP ProofPack
 
+<p align="center">
+  <a href="https://github.com/Gruver87/dup-proofpack">
+    <img src="https://raw.githubusercontent.com/Gruver87/Gruver87/main/assets/card-dup-proofpack.png" alt="dup-proofpack — Cryptographic Seal & Residual Attack Surface" width="880" />
+  </a>
+</p>
+
 [![CI](https://github.com/Gruver87/dup-proofpack/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-proofpack/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
