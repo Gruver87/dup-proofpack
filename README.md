@@ -4,6 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Release](https://img.shields.io/github/v/release/Gruver87/dup-proofpack?include_prereleases)](https://github.com/Gruver87/dup-proofpack/releases)
+[![PyPI](https://img.shields.io/pypi/v/dup-proofpack.svg)](https://pypi.org/project/dup-proofpack/)
+[![Glama MCP](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
 
 **DUP Labs** · content integrity that refuses green theatre · **v0.9.2** · [presentation-ready](docs/PRESENTATION.md) · [PyPI](https://pypi.org/project/dup-proofpack/)
 
@@ -124,9 +126,13 @@ Optional FreeTSA + Rekor: `.\scripts\smoke_optional_rails.ps1` (refuse is honest
 
 ## MCP (agents)
 
+Stdio: `proofpack mcp` · PyPI: `uvx --from dup-proofpack proofpack mcp` · Docker: [`docs/GLAMA.md`](docs/GLAMA.md).
+
 `proofpack_hash` · `proofpack_verify` · `proofpack_redteam` · `proofpack_scorecard` ·
 `proofpack_require` · `proofpack_lineage` · `proofpack_diff` · `proofpack_journal_verify` ·
 `proofpack_policy_check` · `proofpack_seal_dry_run` · `proofpack_seal` (`confirm_write: true`)
+
+Glama (after Add Server): https://glama.ai/mcp/servers/Gruver87/dup-proofpack · [`glama.json`](glama.json).
 
 ---
 

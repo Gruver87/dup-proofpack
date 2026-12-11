@@ -2,6 +2,11 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## Unreleased (master)
+
+- **Glama MCP prep:** `glama.json`, `Dockerfile` (stdio `proofpack mcp`, no secrets), `server.json`, [`docs/GLAMA.md`](docs/GLAMA.md).
+- Operator: Add MCP Server on glama.ai → claim with GitHub + `glama.json`. Score badge ≠ PASS.
+
 ## 0.9.2 — 2026-12-11
 
 - First **PyPI** publish via Trusted Publishing (`dup-proofpack` pending publisher registered).

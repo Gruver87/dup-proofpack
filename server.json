@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Gruver87/dup-proofpack",
+  "title": "DUP ProofPack",
+  "description": "Fail-closed content seal MCP (RAS, scorecard, policy gate, lineage). Not C2PA. Not PASS. DUP Labs.",
+  "version": "0.9.2",
+  "repository": {
+    "url": "https://github.com/Gruver87/dup-proofpack",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "dup-proofpack",
+      "version": "0.9.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "description": "Run the MCP stdio server",
+          "isRequired": true,
+          "format": "string",
+          "value": "mcp",
+          "default": "mcp"
+        }
+      ]
+    }
+  ]
+}
