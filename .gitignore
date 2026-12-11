@@ -21,3 +21,4 @@ Thumbs.db
 # Self-evidence packs are committed on purpose (unit corpus only — not soak)
 !evidence/
 !evidence/**
+dist_check/
