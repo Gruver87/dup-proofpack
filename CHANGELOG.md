@@ -2,12 +2,11 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
-## Unreleased (master)
+## 0.9.2 — 2026-12-11
 
-- **PyPI Trusted Publishing** wired into `release.yml` (after attest, before GitHub Release).
-- Docs: `docs/PYPI.md` — `pip` = distribution; Release Honesty verify remains mandatory for diligence.
-- Operator must register Trusted Publisher on pypi.org once (repo `Gruver87/dup-proofpack`, workflow `release.yml`).
-- Next `v*` tag publishes to PyPI when that publisher is active. Still ≠ PASS / ≠ soak.
+- First **PyPI** publish via Trusted Publishing (`dup-proofpack` pending publisher registered).
+- Same Release Honesty OIDC attest as GitHub Release; `pip install` = distribution only — verify wheel with `gh attestation verify` ([`docs/PYPI.md`](docs/PYPI.md)).
+- Still ≠ PASS / ≠ soak / ≠ authorship.
 
 ## 0.9.1 — 2026-12-11
 

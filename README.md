@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Release](https://img.shields.io/github/v/release/Gruver87/dup-proofpack?include_prereleases)](https://github.com/Gruver87/dup-proofpack/releases)
 
-**DUP Labs** · content integrity that refuses green theatre · **v0.9.1** · [presentation-ready](docs/PRESENTATION.md)
+**DUP Labs** · content integrity that refuses green theatre · **v0.9.2** · [presentation-ready](docs/PRESENTATION.md) · [PyPI](https://pypi.org/project/dup-proofpack/)
 
 > Peers sell **valid**. DUP sells the **hole map**.
 
