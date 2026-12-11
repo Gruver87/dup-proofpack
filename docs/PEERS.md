@@ -10,6 +10,7 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 | **RFC 3161 TSA** | Precise wall-clock from a named authority | Anything if TSA key/chain ages out or lies | **Landed v0.8 (optional):** `anchor-tsa` / `--anchor-tsa` (default FreeTSA). Third rail that fails differently from OTS; trust = TSA key/chain. Never required for local/hybrid |
 | **Sigstore / Rekor** | Public transparency log + **offline inclusion proofs** | Delivery of attestation (missing evidence != valid) | **Local:** `registry_inclusion.json` (Rekor-shaped, machine-local). **Optional public:** `anchor-rekor` ECDSA P-256 → Rekor **v1** on `rekor.sigstore.dev` (v2 only if URL has `/api/v2/`). Full trusted-root offline inclusion still deferred |
 | **in-toto / SLSA** | Statement envelope + subject digest + predicate types; verify fail-closed | “Builder good” without policy roots of trust | **`export-intoto`** honesty predicate (not SLSA Build level) |
+| **GitHub Artifact Attestations / Cosign keyless** | OIDC short-lived cert + Rekor; `gh attestation verify` | SLSA marketing, “release is safe”, authorship | **Exclusive:** Release Honesty predicate (`release-honesty/v1`) on wheel/sdist — same rail, opposite claim surface. See [`RELEASE_HONESTY.md`](RELEASE_HONESTY.md). **Not** on every sealed pack |
 | **Attestation verifiers** | Triad: satisfied / contradicted / **unavailable** | Collapsing missing into “ok when absent” | **`evidence_triad`** on every verify |
 | **Witness quorum nets** | m-of-n distinct Ed25519 keys over a digest | Byzantine consensus / anonymity | **`--witness-threshold` + `--witness-allowlist`** (Sybil-resistant count) |
 | **minisign / GPG** | Detached signatures | Set completeness, filenames, time | Hash + merkle + anti-rewrite; signatures optional |
@@ -21,6 +22,7 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 3. **Hybrid fail-closed** — OTS + DUP tip 2-of-3 or abort pack
 4. **Local anti-backdate registry** + inclusion proof
 5. **Evidence triad** — never treat unavailable as satisfied
+6. **Release Honesty** — GitHub OIDC attest with `does_not_prove[]` (refuse SLSA theatre)
 
 ## Optional rails landed in v0.8 (still not required for local/hybrid)
 

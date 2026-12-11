@@ -187,6 +187,34 @@ def _build_parser() -> argparse.ArgumentParser:
     exp.add_argument("--content", type=Path)
     exp.add_argument("--json", action="store_true")
 
+    rh = sub.add_parser(
+        "release-honesty",
+        help=(
+            "Build DUP Release Honesty predicate for dist/ wheel+sdist "
+            "(GitHub OIDC attest — not SLSA theatre)"
+        ),
+    )
+    rh.add_argument(
+        "dist",
+        type=Path,
+        nargs="?",
+        default=Path("dist"),
+        help="Directory with .whl / .tar.gz (default: dist)",
+    )
+    rh.add_argument(
+        "-o",
+        "--out-dir",
+        type=Path,
+        default=Path("release_honesty"),
+        help="Output dir for predicate + statement JSON",
+    )
+    rh.add_argument("--json", action="store_true")
+    rh.add_argument(
+        "--hint",
+        metavar="ARTIFACT",
+        help="Print gh attestation verify command for ARTIFACT and exit",
+    )
+
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
     ver_p.add_argument("pack", type=Path)
     ver_p.add_argument("--content", type=Path)
@@ -660,6 +688,40 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(f"intoto: {dest}")
         except (VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
+    if args.cmd == "release-honesty":
+        try:
+            from proofpack.release_honesty import (
+                PREDICATE_TYPE,
+                build_release_honesty_statement,
+                verify_hint_text,
+                write_release_honesty_bundle,
+            )
+
+            if args.hint:
+                print(verify_hint_text(str(args.hint)))
+                return 0
+            if args.json:
+                print(
+                    json.dumps(
+                        build_release_honesty_statement(args.dist),
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+                return 0
+            pred, stmt = write_release_honesty_bundle(args.dist, args.out_dir)
+            print(f"release_honesty predicate: {pred}")
+            print(f"release_honesty statement: {stmt}")
+            print(f"predicateType: {PREDICATE_TYPE}")
+            print(
+                "note: GitHub OIDC attest binds digests — "
+                "not pack seal / not L1 finality / not PASS / not SLSA"
+            )
+        except (OSError, ValueError, FileNotFoundError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         return 0

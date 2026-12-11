@@ -2,6 +2,15 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.8.9 — 2026-12-11
+
+- **Release Honesty (exclusive):** tag `v*` workflow attests wheel/sdist with
+  `predicate/release-honesty/v1` via GitHub OIDC / Sigstore keyless — same rail
+  as peers, **opposite** claim surface (`does_not_prove` includes SLSA/PASS/L1).
+- CLI: `proofpack release-honesty` (+ `--hint` for `gh attestation verify`).
+- Docs: `docs/RELEASE_HONESTY.md`. Deliberately **not** `attest-build-provenance` / SLSA theatre.
+- Still ≠ pack seal / ≠ L1 finality / ≠ authorship / ≠ PASS.
+
 ## 0.8.8 — 2026-12-11
 
 - Live Experimental mesh evidence: e2e `-Enqueue -RequireFinalized` reaches `status=finalized` / `finality=quorum_live` (ADR 0007-D prevote QC).

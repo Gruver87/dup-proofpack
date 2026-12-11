@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.8  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.9  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -21,7 +21,11 @@ Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **
 **Evidence triad:** each rail is `satisfied` | `contradicted` | `unavailable` (missing != green).  
 **Registry inclusion:** Rekor-shaped Merkle proof in `registry_inclusion.json` (local log only).  
 **Witness quorum:** `verify --witness-threshold N --witness-allowlist KEYS`.  
-**in-toto export:** `export-intoto` → honesty predicate (not SLSA). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
+**in-toto export:** `export-intoto` → honesty predicate (not SLSA).  
+**Release Honesty (exclusive):** tag `v*` → GitHub OIDC attest with
+`predicate/release-honesty/v1` (same Sigstore rail as peers, **opposite** claim
+surface — `does_not_prove` includes SLSA/PASS/L1). Verify:
+[`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
 Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
 `capture=complete` without `--close` → `incomplete` + verify fails integrity.  
 Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
@@ -61,6 +65,8 @@ proofpack verify PACK --mode offline --json
 proofpack verify PACK --mode online --json # live external re-check
 proofpack redteam PACK                     # still_attackable + rail discord
 proofpack export-intoto PACK               # honesty predicate Statement
+proofpack release-honesty dist             # CI: Release Honesty predicate for wheel/sdist
+proofpack release-honesty --hint ARTIFACT  # print gh attestation verify (OIDC, not SLSA)
 proofpack verify PACK --witness-threshold 2 --witness-allowlist keys.json
 proofpack anchor PACK                      # OpenTimestamps
 proofpack anchor-tsa PACK                  # optional RFC 3161 (TSA trust root)
@@ -85,7 +91,8 @@ pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 
 ## What this is not
 
-C2PA · AI detection · cloud attestation · OpenTimestamps-as-core · Presenter/L1/Radar mix-in.
+C2PA · AI detection · SLSA-as-trust-theatre · OpenTimestamps-as-core · Presenter/L1/Radar mix-in.  
+(Release Honesty = GitHub OIDC digest bind for tool wheels only — see docs/RELEASE_HONESTY.md.)
 
 ## License
 

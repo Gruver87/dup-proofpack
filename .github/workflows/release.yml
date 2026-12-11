@@ -1,0 +1,102 @@
+# DUP ProofPack — Release Honesty attestation (exclusive)
+#
+# Peers: SLSA Build provenance + marketing trust theatre.
+# Us: same Sigstore keyless / GitHub OIDC rail, opposite claim surface —
+#     proofpack.release_honesty.v1 (proves / does_not_prove / still_attackable).
+#
+# Never claim: SLSA Build level, authentic, PASS, authorship, L1 finality.
+
+name: Release Honesty
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: build + release-honesty attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build sdist + wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Install ProofPack (for release-honesty CLI)
+        run: pip install -e .
+
+      - name: Write Release Honesty predicate
+        run: |
+          proofpack release-honesty dist -o release_honesty
+          echo "---- predicateType ----"
+          python -c "from proofpack.release_honesty import PREDICATE_TYPE; print(PREDICATE_TYPE)"
+          echo "---- digests ----"
+          cat release_honesty/release_artifact_digests.json
+
+      - name: Attest wheel (Release Honesty — not SLSA)
+        uses: actions/attest@v2
+        with:
+          subject-path: "dist/*.whl"
+          predicate-type: "https://github.com/Gruver87/dup-proofpack/predicate/release-honesty/v1"
+          predicate-path: "release_honesty/release_honesty.predicate.json"
+
+      - name: Attest sdist (Release Honesty — not SLSA)
+        uses: actions/attest@v2
+        with:
+          subject-path: "dist/*.tar.gz"
+          predicate-type: "https://github.com/Gruver87/dup-proofpack/predicate/release-honesty/v1"
+          predicate-path: "release_honesty/release_honesty.predicate.json"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat > /tmp/release_notes.md <<'MD'
+          ## DUP ProofPack release
+
+          ### Release Honesty (exclusive)
+          Artifacts are attested with predicate
+          `https://github.com/Gruver87/dup-proofpack/predicate/release-honesty/v1`
+          via GitHub OIDC / Sigstore keyless — **not** SLSA Build theatre.
+
+          Verify (pin repo + signer workflow + predicate type):
+
+          ```bash
+          gh attestation verify <wheel-or-sdist> \
+            --repo Gruver87/dup-proofpack \
+            --signer-workflow Gruver87/dup-proofpack/.github/workflows/release.yml \
+            --predicate-type https://github.com/Gruver87/dup-proofpack/predicate/release-honesty/v1
+          ```
+
+          Or: `proofpack release-honesty --hint <artifact>`
+
+          ### Honesty limits
+          - ≠ pack seal / OTS / TSA / Rekor pack anchor
+          - ≠ L1 inclusion / finalized / quorum_live
+          - ≠ authorship / authentic / PASS / soak
+          MD
+          # Fix leading indentation from the heredoc block above
+          sed -i 's/^          //' /tmp/release_notes.md
+          gh release create "$TAG" \
+            dist/*.whl \
+            dist/*.tar.gz \
+            release_honesty/release_honesty.predicate.json \
+            release_honesty/release_honesty.intoto.json \
+            release_honesty/release_artifact_digests.json \
+            --title "$TAG" \
+            --notes-file /tmp/release_notes.md
