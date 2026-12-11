@@ -1,9 +1,9 @@
-"""Temporal sidecars — anti-backdate state outside immutable manifest body.
+"""Temporal sidecars — anti-backdate + hybrid external receipts.
 
-sealed_at inside manifest is a *clock claim*. External time comes from:
-  - OpenTimestamps (Bitcoin calendar path) → pending|anchored
-  - Local registry (machine ordering) → refuse backdates
-  - Optional DUP L1 tip observation (mesh /status) → tip binding claim
+sealed_at inside manifest is a *clock claim*. External time/witness comes from:
+  - OpenTimestamps calendars → pending|anchored
+  - Local registry → refuse backdates
+  - DUP L1 tip 2-of-3 observation → tip binding (not endorsement)
 
 Never: authentic / PASS / human-made.
 """
@@ -22,9 +22,22 @@ from proofpack import (
     TEMPORAL_UNANCHORED,
 )
 from proofpack.hashutil import sha256_bytes
+from proofpack.profiles import PROFILE_LOCAL
 
 TEMPORAL_FILE = "temporal.json"
 OTS_FILE = "manifest.ots"
+
+
+@dataclass
+class ExternalReceipt:
+    """What was submitted/observed externally — for audit, not green-paint."""
+
+    kind: str  # ots_calendar | dup_tip | dup_tip_quorum
+    url: str
+    status: str  # submitted | pending | anchored | observed | refused
+    observed_at: str
+    inclusion_ref: str | None = None
+    detail: str = ""
 
 
 @dataclass
@@ -33,6 +46,9 @@ class DupTipBind:
     height: int | None
     tip_hash: str | None
     observed_at: str
+    quorum_size: int = 1
+    quorum_required: int = 1
+    agreeing_urls: list[str] = field(default_factory=list)
     note: str = (
         "Observed DUP /status tip at seal/anchor time. "
         "Proves this machine saw that tip then — not that L1 endorses content."
@@ -42,6 +58,7 @@ class DupTipBind:
 @dataclass
 class TemporalState:
     schema: str = "proofpack.temporal.v1"
+    profile: str = PROFILE_LOCAL
     commitment_sha256: str | None = None
     manifest_sha256: str | None = None
     content_sha256: str | None = None
@@ -54,16 +71,18 @@ class TemporalState:
     ots_calendars: list[str] = field(default_factory=list)
     dup_tip: DupTipBind | None = None
     registry_event_sha256: str | None = None
+    receipts: list[ExternalReceipt] = field(default_factory=list)
+    hybrid_external_ok: bool | None = None
     notes: str = (
         "sealed_at in manifest is a local clock claim. "
         "Only anchored OpenTimestamps (Bitcoin attestation) is external time evidence. "
         "Registry prevents local backdate stories for the same content. "
-        "DUP tip bind is an observation, not a chain endorsement."
+        "DUP tip bind is an observation, not a chain endorsement. "
+        "profile=hybrid requires successful external submit (OTS) + tip quorum."
     )
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        return d
+        return asdict(self)
 
 
 def commitment_sha256(manifest_sha256: str, content_sha256: str) -> str:
@@ -92,10 +111,26 @@ def load_temporal(pack_dir: Path) -> TemporalState | None:
             height=tip.get("height"),
             tip_hash=tip.get("tip_hash"),
             observed_at=str(tip.get("observed_at") or ""),
+            quorum_size=int(tip.get("quorum_size") or 1),
+            quorum_required=int(tip.get("quorum_required") or 1),
+            agreeing_urls=list(tip.get("agreeing_urls") or []),
             note=str(tip.get("note") or DupTipBind.__dataclass_fields__["note"].default),
         )
+    receipts = [
+        ExternalReceipt(
+            kind=str(r.get("kind") or ""),
+            url=str(r.get("url") or ""),
+            status=str(r.get("status") or ""),
+            observed_at=str(r.get("observed_at") or ""),
+            inclusion_ref=r.get("inclusion_ref"),
+            detail=str(r.get("detail") or ""),
+        )
+        for r in (data.get("receipts") or [])
+        if isinstance(r, dict)
+    ]
     return TemporalState(
         schema=str(data.get("schema") or "proofpack.temporal.v1"),
+        profile=str(data.get("profile") or PROFILE_LOCAL),
         commitment_sha256=data.get("commitment_sha256"),
         manifest_sha256=data.get("manifest_sha256"),
         content_sha256=data.get("content_sha256"),
@@ -108,6 +143,8 @@ def load_temporal(pack_dir: Path) -> TemporalState | None:
         ots_calendars=list(data.get("ots_calendars") or []),
         dup_tip=dup,
         registry_event_sha256=data.get("registry_event_sha256"),
+        receipts=receipts,
+        hybrid_external_ok=data.get("hybrid_external_ok"),
         notes=str(data.get("notes") or TemporalState.__dataclass_fields__["notes"].default),
     )
 
@@ -143,7 +180,6 @@ def assess_clock_vs_anchor(state: TemporalState) -> str | None:
         attested = datetime.fromisoformat(state.ots_attested_as_of.replace("Z", "+00:00"))
     except ValueError:
         return None
-    # Claim far in the future relative to Bitcoin attestation → suspect local clock lie
     if claim > attested:
         delta = (claim - attested).total_seconds()
         if delta > 48 * 3600:

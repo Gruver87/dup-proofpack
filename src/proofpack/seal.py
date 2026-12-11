@@ -28,8 +28,10 @@ from proofpack.packio import export_zip
 from proofpack.paths import default_pack_dir, find_pack_manifest, manifest_path
 from proofpack.policy import PolicyError, check_claims_and_steps
 from proofpack.presets import apply_preset
+from proofpack.profiles import PROFILE_HYBRID, PROFILE_LOCAL, normalize_profile
 from proofpack.registry import RegistryError, register_seal
 from proofpack.sign import SignError, add_witness, sign_manifest
+from proofpack import TEMPORAL_PENDING, TEMPORAL_REFUSED
 from proofpack.temporal import (
     TemporalState,
     commitment_sha256,
@@ -121,8 +123,20 @@ def _finish(
     register: bool = True,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    profile: str = PROFILE_LOCAL,
+    tip_quorum: int = 2,
     registry_path: Path | None = None,
 ) -> SealResult:
+    try:
+        profile = normalize_profile(profile)
+    except ValueError as exc:
+        raise SealError(str(exc)) from exc
+
+    # Hybrid profile forces external steps
+    if profile == PROFILE_HYBRID:
+        anchor_ots = True
+        bind_dup_tip = True
+
     if manifest.files:
         manifest.files_merkle_root = merkle_root_hex(manifest.files)
     finalize_manifest(manifest)
@@ -150,22 +164,16 @@ def _finish(
     mhash = manifest.manifest_sha256 or ""
     commit = commitment_sha256(mhash, content) if content and mhash else None
     temporal = TemporalState(
+        profile=profile,
         commitment_sha256=commit,
         manifest_sha256=mhash or None,
         content_sha256=content or None,
         sealed_at_claim=manifest.sealed_at,
         observed_at=utc_now(),
+        hybrid_external_ok=False if profile == PROFILE_HYBRID else None,
     )
     if commit:
         write_commitment_bin(pack, commit)
-
-    if bind_dup_tip:
-        try:
-            from proofpack.anchor_dup import fetch_dup_tip
-
-            temporal.dup_tip = fetch_dup_tip()
-        except Exception as exc:  # noqa: BLE001
-            raise SealError(str(exc)) from exc
 
     if register and content and mhash:
         try:
@@ -179,17 +187,57 @@ def _finish(
             )
             temporal.registry_event_sha256 = str(row.get("event_sha256") or "")
         except RegistryError as exc:
+            _abort_hybrid_pack(pack, profile)
             raise SealError(str(exc)) from exc
 
     save_temporal(pack, temporal)
 
+    # External: DUP tip (2-of-3 by default when binding / hybrid)
+    if bind_dup_tip:
+        try:
+            from proofpack.anchor_dup import fetch_dup_tip, tip_receipts
+
+            q = tip_quorum if profile == PROFILE_HYBRID or tip_quorum > 1 else 1
+            temporal.dup_tip = fetch_dup_tip(quorum=q)
+            temporal.receipts.extend(tip_receipts(temporal.dup_tip))
+            save_temporal(pack, temporal)
+        except Exception as exc:  # noqa: BLE001
+            temporal.anchor_status = TEMPORAL_REFUSED
+            temporal.hybrid_external_ok = False
+            save_temporal(pack, temporal)
+            _abort_hybrid_pack(pack, profile)
+            raise SealError(str(exc)) from exc
+
+    # External: OpenTimestamps
     if anchor_ots:
         try:
             from proofpack.anchor_ots import stamp_pack
 
             temporal = stamp_pack(pack)
+            temporal.profile = profile
+            if temporal.anchor_status == TEMPORAL_PENDING:
+                pass
+            save_temporal(pack, temporal)
         except Exception as exc:  # noqa: BLE001
+            temporal.anchor_status = TEMPORAL_REFUSED
+            temporal.hybrid_external_ok = False
+            save_temporal(pack, temporal)
+            _abort_hybrid_pack(pack, profile)
             raise SealError(str(exc)) from exc
+
+    if profile == PROFILE_HYBRID:
+        ots_ok = temporal.anchor_status == TEMPORAL_PENDING or bool(temporal.ots_file)
+        tip_ok = temporal.dup_tip is not None and bool(temporal.dup_tip.tip_hash)
+        temporal.hybrid_external_ok = bool(ots_ok and tip_ok)
+        if not temporal.hybrid_external_ok:
+            temporal.anchor_status = TEMPORAL_REFUSED
+            save_temporal(pack, temporal)
+            _abort_hybrid_pack(pack, profile)
+            raise SealError(
+                "refuse: hybrid profile requires OTS submit + DUP tip quorum "
+                "(network fail-closed — not painting anchored)"
+            )
+        save_temporal(pack, temporal)
 
     zip_path = None
     if make_zip:
@@ -199,6 +247,7 @@ def _finish(
         append_event(
             {
                 "action": "seal",
+                "profile": profile,
                 "status": manifest.status,
                 "pack_dir": str(pack),
                 "content_sha256": manifest.content_sha256,
@@ -210,6 +259,7 @@ def _finish(
                 "session_closed": manifest.session_closed,
                 "gaps": len(manifest.gaps),
                 "anchor_status": temporal.anchor_status,
+                "hybrid_external_ok": temporal.hybrid_external_ok,
             }
         )
     return SealResult(
@@ -220,6 +270,16 @@ def _finish(
         zip_path=zip_path,
         temporal=temporal,
     )
+
+
+def _abort_hybrid_pack(pack: Path, profile: str) -> None:
+    """Hybrid fail-closed: remove partial pack so it cannot look sealed."""
+    if profile != PROFILE_HYBRID:
+        return
+    import shutil
+
+    if pack.is_dir():
+        shutil.rmtree(pack, ignore_errors=True)
 
 
 def seal_path(
@@ -244,6 +304,8 @@ def seal_path(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    profile: str = PROFILE_LOCAL,
+    tip_quorum: int = 2,
     registry_path: Path | None = None,
 ) -> SealResult:
     if register is None:
@@ -334,6 +396,8 @@ def seal_path(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        profile=profile,
+        tip_quorum=tip_quorum,
         registry_path=registry_path,
     )
 
@@ -359,6 +423,8 @@ def seal_paths(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    profile: str = PROFILE_LOCAL,
+    tip_quorum: int = 2,
     registry_path: Path | None = None,
 ) -> SealResult:
     if register is None:
@@ -462,6 +528,8 @@ def seal_paths(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        profile=profile,
+        tip_quorum=tip_quorum,
         registry_path=registry_path,
     )
 
@@ -485,9 +553,11 @@ def seal_directory(
     allow_exec: bool = False,
     pattern: str = "*",
     allow_replace: bool = False,
-    register: bool = True,
+    register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    profile: str = PROFILE_LOCAL,
+    tip_quorum: int = 2,
     registry_path: Path | None = None,
 ) -> SealResult:
     directory = directory.expanduser()
@@ -517,6 +587,8 @@ def seal_directory(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        profile=profile,
+        tip_quorum=tip_quorum,
         registry_path=registry_path,
     )
 
@@ -541,6 +613,8 @@ def seal_text(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    profile: str = PROFILE_LOCAL,
+    tip_quorum: int = 2,
     registry_path: Path | None = None,
 ) -> SealResult:
     if register is None:
@@ -604,6 +678,8 @@ def seal_text(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        profile=profile,
+        tip_quorum=tip_quorum,
         registry_path=registry_path,
     )
 

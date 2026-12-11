@@ -16,11 +16,13 @@ from proofpack.packio import PackIOError, export_zip, import_zip
 from proofpack.paths import find_pack_manifest
 from proofpack.policy import policy_check_payload
 from proofpack.presets import list_presets
-from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, close_pack, seal_directory, seal_path, seal_paths, seal_text
 from proofpack.share import build_share_payload, share_markdown
 from proofpack.sign import SignError, add_witness, crypto_available, generate_keypair
-from proofpack.verify import VerifyError, verify_pack
+from proofpack import VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE
+from proofpack.profiles import PROFILE_LOCAL, PROFILES
+from proofpack.verify import VerifyError
+from proofpack.verify_online import verify_pack_modes
 from proofpack.watch import WatchError, watch_pack
 
 
@@ -68,6 +70,18 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Bind observation of local DUP /status tip (mesh :18180 or PROOFPACK_DUP_TIP_URL)",
     )
+    seal_p.add_argument(
+        "--profile",
+        choices=list(PROFILES),
+        default=PROFILE_LOCAL,
+        help="local (default) | hybrid (requires OTS + DUP tip 2-of-3; fail-closed on network)",
+    )
+    seal_p.add_argument(
+        "--tip-quorum",
+        type=int,
+        default=2,
+        help="DUP tip agreement required when binding/hybrid (default 2)",
+    )
     seal_p.add_argument("--prompt", help="Agent: hash prompt into claim prompt_sha256")
     seal_p.add_argument("--response", help="Agent: hash response into claim response_sha256")
     seal_p.add_argument("--tool-trace", help="Agent: hash tool trace into claim tool_trace_sha256")
@@ -100,6 +114,13 @@ def _build_parser() -> argparse.ArgumentParser:
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
     ver_p.add_argument("pack", type=Path)
     ver_p.add_argument("--content", type=Path)
+    ver_p.add_argument(
+        "--mode",
+        choices=(VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE),
+        default=VERIFY_MODE_OFFLINE,
+        help="offline = local only; online = OTS inspect + live DUP tip quorum",
+    )
+    ver_p.add_argument("--tip-quorum", type=int, default=2)
     ver_p.add_argument("--json", action="store_true")
 
     diff_p = sub.add_parser("diff", help="Diff two packs (same bytes, different story?)")
@@ -218,10 +239,12 @@ def main(argv: list[str] | None = None) -> int:
             "crypto_signing": crypto_available(),
             "presets": list_presets(),
             "journal_path": str(default_journal_path()),
+            "profiles": list(PROFILES),
             "honesty": (
                 "Statuses: sealed|incomplete|refused. "
+                "Profiles: local|hybrid. "
                 "Evidence: hash_only|signed_local|signed_witness. "
-                "Never PASS/authentic/human-made without evidence."
+                "Hybrid requires OTS + DUP tip quorum; never PASS/authentic/human-made."
             ),
         }
         if args.json:
@@ -300,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    profile=str(args.profile),
+                    tip_quorum=int(args.tip_quorum),
                 )
             elif args.dir is not None:
                 result = seal_directory(
@@ -321,6 +346,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    profile=str(args.profile),
+                    tip_quorum=int(args.tip_quorum),
                 )
             elif len(args.paths) == 0:
                 raise SealError("refuse: provide path(s), --stdin, or --dir")
@@ -343,6 +370,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    profile=str(args.profile),
+                    tip_quorum=int(args.tip_quorum),
                 )
             else:
                 if args.out is None:
@@ -365,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    profile=str(args.profile),
+                    tip_quorum=int(args.tip_quorum),
                 )
         except SealError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
@@ -438,44 +469,44 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "verify":
         try:
-            result = verify_pack(args.pack, content_path=args.content)
+            hybrid = verify_pack_modes(
+                args.pack,
+                content_path=args.content,
+                mode=str(args.mode),
+                tip_quorum=int(args.tip_quorum),
+            )
         except VerifyError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
-        report = build_honesty_report(result)
-        ok = integrity_ok(report)
+        report = hybrid.offline_report
+        ok = hybrid.local_ok
+        if hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is False:
+            ok = False
+        elif hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is True:
+            ok = True
         if args.json:
-            print(
-                json.dumps(
-                    {
-                        "verdict": result.verdict,
-                        "ok": ok,
-                        "report": report.to_dict(),
-                        "file_verdicts": [
-                            {"name": n, "verdict": v} for n, v in result.file_verdicts
-                        ],
-                    },
-                    indent=2,
-                    ensure_ascii=False,
-                )
-            )
+            print(json.dumps(hybrid.to_dict(), indent=2, ensure_ascii=False))
         else:
             print("=" * 64)
-            print(f"VERIFY {result.verdict.upper()}  integrity_ok={ok}")
-            print(f"evidence_class: {report.evidence_class}")
-            print(f"bytes: {report.bytes_verdict}  sig: {report.signature_verdict}  "
-                  f"witness: {report.witness_verdict}")
-            print(f"manifest_hash_ok={report.manifest_hash_ok} merkle_ok={report.merkle_ok}")
-            print(report.note)
+            print(
+                f"VERIFY mode={hybrid.mode} local_ok={hybrid.local_ok} "
+                f"hybrid_ok={hybrid.hybrid_ok}"
+            )
+            print(f"evidence_class: {report.get('evidence_class')}")
+            print(
+                f"bytes: {report.get('bytes_verdict')}  "
+                f"temporal: {report.get('temporal_status')}"
+            )
+            print(hybrid.note)
+            if hybrid.online:
+                print("--- online ---")
+                print(json.dumps(hybrid.online, indent=2, ensure_ascii=False)[:1200])
             print("--- proves ---")
-            for line in report.proves or ["(none)"]:
+            for line in report.get("proves") or ["(none)"]:
                 print(f"  + {line}")
             print("--- does not prove ---")
-            for line in report.does_not_prove:
+            for line in report.get("does_not_prove") or []:
                 print(f"  - {line}")
-            print("--- trust_assumptions ---")
-            for k, v in report.trust_assumptions.items():
-                print(f"  {k}: {v}")
             print("=" * 64)
         return 0 if ok else 1
 

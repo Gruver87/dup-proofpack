@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dup-proofpack"
-version = "0.4.0"
-description = "Local fail-closed content seal — hashes + honest claims. No API keys. Not C2PA / not 'human-made'."
+version = "0.5.0"
+description = "Local + hybrid fail-closed content seal — hashes, honest claims, optional OTS/DUP tip. Not C2PA / not 'human-made'."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

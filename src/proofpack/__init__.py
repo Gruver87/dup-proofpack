@@ -1,6 +1,6 @@
 """DUP ProofPack — local fail-closed content seal (hashes + honest claims)."""
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # Honest vocabulary — never invent PASS / authentic / human-made
 STATUS_SEALED = "sealed"
@@ -28,3 +28,7 @@ TEMPORAL_PENDING = "pending"
 TEMPORAL_ANCHORED = "anchored"
 TEMPORAL_BACKDATE_SUSPECT = "backdate_suspect"
 TEMPORAL_REFUSED = "refused"
+
+# Verify modes
+VERIFY_MODE_OFFLINE = "offline"
+VERIFY_MODE_ONLINE = "online"

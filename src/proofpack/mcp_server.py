@@ -28,10 +28,14 @@ TOOLS = [
     },
     {
         "name": "proofpack_verify",
-        "description": "Verify pack; honesty ladder with evidence_class + trust_assumptions.",
+        "description": "Verify pack; offline or online (OTS + DUP tip quorum). Honesty ladder.",
         "inputSchema": {
             "type": "object",
-            "properties": {"pack": {"type": "string"}, "content": {"type": "string"}},
+            "properties": {
+                "pack": {"type": "string"},
+                "content": {"type": "string"},
+                "mode": {"type": "string", "enum": ["offline", "online"]},
+            },
             "required": ["pack"],
         },
     },
@@ -112,12 +116,22 @@ def _handle(name: str, arguments: dict) -> dict:
     if name == "proofpack_verify":
         pack = Path(str(arguments.get("pack") or ""))
         content = arguments.get("content")
+        mode = str(arguments.get("mode") or "offline")
         try:
-            result = verify_pack(pack, content_path=Path(content) if content else None)
+            from proofpack.verify_online import verify_pack_modes
+
+            hybrid = verify_pack_modes(
+                pack,
+                content_path=Path(content) if content else None,
+                mode=mode,
+                journal=False,
+            )
         except VerifyError as exc:
             return _ok_text({"ok": False, "error": str(exc)})
-        report = build_honesty_report(result)
-        return _ok_text({"ok": integrity_ok(report), "verdict": result.verdict, "report": report.to_dict()})
+        ok = hybrid.local_ok
+        if mode == "online" and hybrid.hybrid_ok is False:
+            ok = False
+        return _ok_text({"ok": ok, **hybrid.to_dict()})
 
     if name == "proofpack_diff":
         try:

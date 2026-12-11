@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.4.0  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.5.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -21,12 +21,20 @@ Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.
 `capture=complete` without `--close` → `incomplete` + verify fails integrity.  
 Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
 
-### Anti-backdate stack (borrowed honesty from DUP tip/WS)
+### Profiles
 
-1. **Immutable pack** — cannot silently overwrite `manifest.json`  
-2. **Local registry** — same `content_sha256` cannot claim an earlier `sealed_at` without `--prev` lineage  
-3. **OpenTimestamps** — `proofpack anchor PACK` / `--anchor-ots` (optional `[anchor]` extra)  
-4. **DUP tip bind** — `--bind-dup-tip` observes mesh `/status` (ports 18180–18182 or `PROOFPACK_DUP_TIP_URL`)
+| Profile | External | Behavior |
+|---------|----------|----------|
+| `local` (default) | optional | seal works offline |
+| `hybrid` | **required** | OTS submit + DUP tip **2-of-3**; network fail → pack aborted (not green) |
+
+### Anti-backdate stack (DUP tip/WS honesty + external)
+
+1. **Immutable pack** — refuse overwrite without `--allow-replace`  
+2. **Local registry** — backdated `sealed_at` without `--prev` → REFUSE  
+3. **OpenTimestamps** — calendars + receipts in `temporal.json`  
+4. **DUP tip 2-of-3** — mesh `:18180–18182` or `PROOFPACK_DUP_TIP_URL`  
+5. **Verify `--mode online`** — live OTS inspect + tip quorum re-check
 
 ## Install (Windows)
 
@@ -42,14 +50,12 @@ proofpack doctor
 
 ```bash
 proofpack seal PATH --claim model=local --gap LOG_DROP=missing-tool --close
+proofpack seal PATH --profile hybrid       # OTS + tip 2-of-3 required
 proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
-proofpack seal PATH --prev OLD.proofpack   # lineage for re-seal
-proofpack anchor PACK                      # OTS stamp commitment
-proofpack anchor-upgrade PACK
+proofpack verify PACK --mode offline --json
+proofpack verify PACK --mode online --json # live external re-check
+proofpack anchor PACK
 proofpack registry --json
-proofpack verify PACK --json               # includes temporal_status
-proofpack diff A.proofpack B.proofpack
-proofpack watch PACK --once
 pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 ```
 

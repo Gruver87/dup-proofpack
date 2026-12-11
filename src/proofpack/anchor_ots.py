@@ -16,10 +16,12 @@ from typing import Any
 from proofpack import TEMPORAL_ANCHORED, TEMPORAL_PENDING, TEMPORAL_UNANCHORED
 from proofpack.temporal import (
     OTS_FILE,
+    ExternalReceipt,
     TemporalState,
     load_temporal,
     ots_path,
     save_temporal,
+    utc_now,
 )
 
 DEFAULT_CALENDARS = (
@@ -101,11 +103,24 @@ def stamp_commitment_file(
     with out_ots.open("wb") as f:
         detached.serialize(f)
 
+    now = utc_now()
+    receipts = [
+        ExternalReceipt(
+            kind="ots_calendar",
+            url=u,
+            status="submitted",
+            observed_at=now,
+            inclusion_ref=u,
+            detail="calendar accept; Bitcoin confirm pending",
+        )
+        for u in submitted
+    ]
     return {
         "ok": True,
         "ots_path": str(out_ots),
         "calendars_submitted": submitted,
         "calendar_errors": errors,
+        "receipts": receipts,
         "status": TEMPORAL_PENDING,
         "note": (
             "OTS pending Bitcoin confirmation (typically hours). "
@@ -133,6 +148,8 @@ def stamp_pack(pack_dir: Path, *, calendars: list[str] | None = None) -> Tempora
     state.ots_file = OTS_FILE
     state.anchor_status = TEMPORAL_PENDING
     state.ots_calendars = list(result.get("calendars_submitted") or [])
+    for r in result.get("receipts") or []:
+        state.receipts.append(r)
     save_temporal(pack_dir, state)
     return state
 
