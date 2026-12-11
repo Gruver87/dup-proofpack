@@ -19,7 +19,7 @@ This is **not** a claim of PASS, mainnet, or 48h soak.
 
 - C2PA embed / SLSA Build provenance theatre
 - Offline Rekor trusted-root for every shard format
-- PyPI publish (distribution choice)
+- ~~PyPI publish~~ → Trusted Publishing in `release.yml` (operator must register publisher on pypi.org once — [`PYPI.md`](PYPI.md))
 - Rust rewrite
 - 48h soak / pin evidence / Presenter-Radar mix claims
 

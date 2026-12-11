@@ -61,6 +61,15 @@ jobs:
           predicate-type: "https://github.com/Gruver87/dup-proofpack/predicate/release-honesty/v1"
           predicate-path: "release_honesty/release_honesty.predicate.json"
 
+      - name: Publish to PyPI (Trusted Publishing — OIDC)
+        # One-time setup on pypi.org: Publishing → Trusted Publisher → this repo + release.yml
+        # See docs/PYPI.md. pip install ≠ PASS / ≠ Release Honesty auto-verify.
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          # print-hash helps operators match wheel to Release Honesty digests
+          print-hash: true
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,6 +77,15 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           cat > /tmp/release_notes.md <<'MD'
           ## DUP ProofPack release
+
+          ### Install
+          ```bash
+          pip install dup-proofpack
+          # optional OpenTimestamps:
+          pip install 'dup-proofpack[anchor]'
+          ```
+          PyPI is **distribution only**. After install, prefer verifying the
+          downloaded wheel with Release Honesty (below) — `pip` alone is not trust.
 
           ### Release Honesty (exclusive)
           Artifacts are attested with predicate
@@ -89,6 +107,7 @@ jobs:
           - ≠ pack seal / OTS / TSA / Rekor pack anchor
           - ≠ L1 inclusion / finalized / quorum_live
           - ≠ authorship / authentic / PASS / soak
+          - PyPI upload ≠ attestation verify (run `gh attestation verify` yourself)
           MD
           # Fix leading indentation from the heredoc block above
           sed -i 's/^          //' /tmp/release_notes.md

@@ -59,5 +59,5 @@ Experimental mesh (2026-12-11): ADR 0007-D prevote QC live — e2e `-RequireFina
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
 - Distinct signed Precommit wire (beyond interim prevote-QC) on Experimental
 - Rewriting ProofPack core to Rust
-- PyPI publish (distribution — not product USP; Release Honesty stays on GitHub Release)
+- ~~PyPI publish~~ → landed in release workflow (Trusted Publishing); still distribution-only — see [`PYPI.md`](PYPI.md)
 - C2PA embed / SLSA Build provenance theatre (deliberate refusal — conflicts with Release Honesty)

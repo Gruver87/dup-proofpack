@@ -45,7 +45,11 @@ proofpack release-honesty --hint path/to/artifact.whl
 
 Tag `v*` → `.github/workflows/release.yml` builds sdist+wheel, writes the honesty
 predicate, calls `actions/attest@v2` (custom predicate — **not**
-`attest-build-provenance`), uploads assets + honesty JSON to the GitHub Release.
+`attest-build-provenance`), publishes to **PyPI** via Trusted Publishing (OIDC),
+then uploads assets + honesty JSON to the GitHub Release.
+
+PyPI setup + honesty limits: [`PYPI.md`](PYPI.md).  
+`pip install` alone is **not** attestation verify.
 
 ## Layer map (do not collapse)
 

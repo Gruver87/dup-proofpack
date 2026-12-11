@@ -40,7 +40,12 @@ Exclusive stack: **RAS** · **honesty ladder** · **hybrid abort** · **Release 
 ## 60-second start
 
 ```bash
+# from source (dev):
 pip install -e ".[dev]"
+# or from PyPI after a published tag (distribution only — then verify wheel):
+# pip install dup-proofpack
+# docs/PYPI.md · docs/RELEASE_HONESTY.md
+
 proofpack doctor
 proofpack seal ./README.md --claim src=lab --close
 proofpack verify ./README.md.proofpack --json
