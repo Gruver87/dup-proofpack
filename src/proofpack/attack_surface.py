@@ -302,6 +302,17 @@ def build_attack_surface(
         mitigated_by="hybrid external receipts + offline verify of foreign packs",
     )
 
+    # Quorum / inclusion gaps (peers: Witness m-of-n, Rekor inclusion)
+    if evidence_class != EVIDENCE_SIGNED_WITNESS:
+        _add(
+            threats,
+            id="no_witness_quorum_policy",
+            severity="identity",
+            adversary_can="present a pack without m-of-n independent key holders",
+            because="no signed_witness evidence_class (threshold policy is verify-time)",
+            mitigated_by="multiple --witness-key-dir + verify --witness-threshold N --witness-allowlist",
+        )
+
     threats.sort(key=lambda t: (_severity_rank(t.severity), t.id))
     surface = AttackSurface(
         residual_count=len(threats),

@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.6.0  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.7.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -17,7 +17,11 @@ Repo: https://github.com/Gruver87/dup-proofpack
 | bytes | `ok` \| `mismatch` \| `missing` |
 
 Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **`trust_assumptions`**.  
-**Residual Attack Surface (фишка):** after green integrity, verify still emits deterministic **`still_attackable[]`** + **`rail_matrix`** (clock / registry / OTS / DUP tip + discord). Peers stop at valid/stamped; we map what an adversary can *still* assert. Snapshot: `attack_surface.json` (verify always recomputes).  
+**Residual Attack Surface (фишка):** after green integrity, verify still emits deterministic **`still_attackable[]`** + **`rail_matrix`**. Snapshot: `attack_surface.json` (verify always recomputes).  
+**Evidence triad:** each rail is `satisfied` | `contradicted` | `unavailable` (missing ≠ green).  
+**Registry inclusion:** Rekor-shaped Merkle proof in `registry_inclusion.json` (local log only).  
+**Witness quorum:** `verify --witness-threshold N --witness-allowlist KEYS`.  
+**in-toto export:** `export-intoto` → honesty predicate (not SLSA). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
 Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
 `capture=complete` without `--close` → `incomplete` + verify fails integrity.  
 Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
@@ -56,6 +60,8 @@ proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
 proofpack verify PACK --mode offline --json
 proofpack verify PACK --mode online --json # live external re-check
 proofpack redteam PACK                     # still_attackable + rail discord
+proofpack export-intoto PACK               # honesty predicate Statement
+proofpack verify PACK --witness-threshold 2 --witness-allowlist keys.json
 proofpack anchor PACK
 proofpack registry --json
 pip install 'dup-proofpack[anchor]'        # OpenTimestamps

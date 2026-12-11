@@ -23,8 +23,10 @@ from proofpack.attack_surface import (
     build_attack_surface,
     compare_snapshot,
 )
+from proofpack.evidence import build_evidence_triad
 from proofpack.manifest import compute_manifest_sha256
 from proofpack.merkle import merkle_root_hex
+from proofpack.registry_proof import verify_pack_inclusion
 from proofpack.sign import verify_signature, verify_witnesses
 from proofpack.temporal import assess_clock_vs_anchor, load_temporal
 from proofpack.verify import VerifyResult
@@ -82,6 +84,9 @@ class HonestyReport:
     rail_matrix: dict[str, Any] = field(default_factory=dict)
     attack_surface_sha256: str | None = None
     residual_count: int = 0
+    evidence_triad: dict[str, Any] = field(default_factory=dict)
+    registry_inclusion: dict[str, Any] = field(default_factory=dict)
+    witness_quorum: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -97,11 +102,22 @@ def _evidence_class(sig_v: str, witness_ok: bool) -> str:
     return EVIDENCE_HASH_ONLY
 
 
-def build_honesty_report(result: VerifyResult) -> HonestyReport:
+def build_honesty_report(
+    result: VerifyResult,
+    *,
+    witness_threshold: int = 0,
+    witness_authorized: set[str] | None = None,
+) -> HonestyReport:
     m = result.manifest
     sig_v = verify_signature(m)
-    wit = verify_witnesses(m)
-    witness_ok = bool(wit.get("ok") and wit.get("valid", 0) > 0)
+    wit = verify_witnesses(
+        m, threshold=witness_threshold, authorized=witness_authorized
+    )
+    witness_ok = bool(wit.get("quorum_ok") and wit.get("valid", 0) > 0) or (
+        witness_threshold <= 0 and bool(wit.get("ok") and wit.get("valid", 0) > 0)
+    )
+    if witness_threshold > 0:
+        witness_ok = bool(wit.get("quorum_ok"))
     witness_verdict = str(wit.get("verdict") or SIG_UNSIGNED)
 
     mh_ok: bool | None = None
@@ -187,6 +203,29 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
     ta["byzantine_operator_defended"] = evidence == EVIDENCE_SIGNED_WITNESS and (
         temporal_status in (TEMPORAL_PENDING, TEMPORAL_ANCHORED)
     )
+    ta["witness_threshold"] = witness_threshold
+    ta["witness_quorum_ok"] = bool(wit.get("quorum_ok"))
+
+    tip_state = str(surface.rail_matrix.get("dup_tip") or "absent")
+    inclusion = verify_pack_inclusion(pack_dir)
+    if inclusion.get("status") == "contradicted":
+        note_parts.append(f"registry inclusion contradicted: {inclusion.get('error')}")
+    elif inclusion.get("status") == "satisfied":
+        proves.append("local registry Merkle inclusion path recomputes (offline)")
+
+    triad = build_evidence_triad(
+        bytes_verdict=result.verdict,
+        manifest_hash_ok=mh_ok,
+        merkle_ok=merkle_ok,
+        signature_verdict=sig_v,
+        witness_valid=int(wit.get("authorized_valid") or wit.get("valid") or 0),
+        witness_invalid=int(wit.get("invalid") or 0),
+        witness_threshold=witness_threshold,
+        temporal_status=temporal_status,
+        tip_state=tip_state,
+        registry_present=bool(temporal and temporal.registry_event_sha256),
+        residual_count=surface.residual_count,
+    )
 
     return HonestyReport(
         bytes_verdict=result.verdict,
@@ -214,6 +253,15 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
         rail_matrix=surface.rail_matrix,
         attack_surface_sha256=surface.surface_sha256,
         residual_count=surface.residual_count,
+        evidence_triad=triad,
+        registry_inclusion=inclusion,
+        witness_quorum={
+            "threshold": witness_threshold,
+            "valid": wit.get("valid"),
+            "authorized_valid": wit.get("authorized_valid"),
+            "quorum_ok": wit.get("quorum_ok"),
+            "verdict": witness_verdict,
+        },
     )
 
 
@@ -230,5 +278,10 @@ def integrity_ok(report: HonestyReport) -> bool:
     if report.witness_verdict == SIG_INVALID:
         return False
     if report.scope_dishonest:
+        return False
+    if report.registry_inclusion.get("status") == "contradicted":
+        return False
+    thr = int((report.witness_quorum or {}).get("threshold") or 0)
+    if thr > 0 and not (report.witness_quorum or {}).get("quorum_ok"):
         return False
     return True

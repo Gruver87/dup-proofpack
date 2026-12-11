@@ -15,6 +15,7 @@ from proofpack import (
 )
 from proofpack.attack_surface import build_attack_surface, save_attack_surface
 from proofpack.caps import CapsError, check_batch_count, check_embed_allowed, check_file_size, resolve_strict
+from proofpack.registry_proof import build_inclusion_for_event, save_inclusion
 from proofpack.hashutil import sha256_file, sha256_text
 from proofpack.journal import append_event
 from proofpack.manifest import (
@@ -193,6 +194,11 @@ def _finish(
                 path=registry_path,
             )
             temporal.registry_event_sha256 = str(row.get("event_sha256") or "")
+            inclusion = build_inclusion_for_event(
+                temporal.registry_event_sha256, path=registry_path
+            )
+            if inclusion is not None:
+                save_inclusion(pack, inclusion)
         except RegistryError as exc:
             _abort_hybrid_pack(pack, profile)
             raise SealError(str(exc)) from exc

@@ -119,9 +119,29 @@ def _build_parser() -> argparse.ArgumentParser:
     rt.add_argument("--content", type=Path)
     rt.add_argument("--json", action="store_true")
 
+    exp = sub.add_parser(
+        "export-intoto",
+        help="Export in-toto Statement with ProofPack honesty predicate (not SLSA)",
+    )
+    exp.add_argument("pack", type=Path)
+    exp.add_argument("-o", "--out", type=Path)
+    exp.add_argument("--content", type=Path)
+    exp.add_argument("--json", action="store_true")
+
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
     ver_p.add_argument("pack", type=Path)
     ver_p.add_argument("--content", type=Path)
+    ver_p.add_argument(
+        "--witness-threshold",
+        type=int,
+        default=0,
+        help="Require m distinct valid witness keys (0=no quorum gate)",
+    )
+    ver_p.add_argument(
+        "--witness-allowlist",
+        type=Path,
+        help="Authorized witness pubkey hex list (JSON or lines)",
+    )
     ver_p.add_argument(
         "--mode",
         choices=(VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE),
@@ -475,22 +495,55 @@ def main(argv: list[str] | None = None) -> int:
             print(f"WITNESS OK  witnesses={len(manifest.witnesses)}")
         return 0
 
+    if args.cmd == "export-intoto":
+        try:
+            from proofpack.intoto_export import build_honesty_statement, write_honesty_statement
+
+            if args.json and not args.out:
+                print(
+                    json.dumps(
+                        build_honesty_statement(args.pack, content_path=args.content),
+                        indent=2,
+                        ensure_ascii=False,
+                    )
+                )
+            else:
+                dest = write_honesty_statement(
+                    args.pack, out=args.out, content_path=args.content
+                )
+                print(f"intoto: {dest}")
+        except (VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        return 0
+
     if args.cmd == "verify":
         try:
+            auth = None
+            thr = int(getattr(args, "witness_threshold", 0) or 0)
+            allow = getattr(args, "witness_allowlist", None)
+            if allow is not None:
+                from proofpack.sign import load_authorized_witness_keys
+
+                auth = load_authorized_witness_keys(allow)
             hybrid = verify_pack_modes(
                 args.pack,
                 content_path=args.content,
                 mode=str(args.mode),
                 tip_quorum=int(args.tip_quorum),
+                witness_threshold=thr,
+                witness_authorized=auth,
             )
-        except VerifyError as exc:
+        except (VerifyError, SignError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         report = hybrid.offline_report
         ok = hybrid.local_ok
+        if thr > 0 and not (report.get("witness_quorum") or {}).get("quorum_ok"):
+            ok = False
         if hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is False:
             ok = False
-        elif hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is True:
+        elif hybrid.mode == VERIFY_MODE_ONLINE and hybrid.hybrid_ok is True and thr <= 0:
             ok = True
         if args.json:
             print(json.dumps(hybrid.to_dict(), indent=2, ensure_ascii=False))
@@ -504,6 +557,13 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"bytes: {report.get('bytes_verdict')}  "
                 f"temporal: {report.get('temporal_status')}"
+            )
+            triad = report.get("evidence_triad") or {}
+            counts = triad.get("counts") or {}
+            print(
+                f"triad: satisfied={counts.get('satisfied', 0)} "
+                f"contradicted={counts.get('contradicted', 0)} "
+                f"unavailable={counts.get('unavailable', 0)}"
             )
             print(hybrid.note)
             if hybrid.online:

@@ -176,21 +176,101 @@ def add_witness(
     return manifest
 
 
-def verify_witnesses(manifest: Manifest) -> dict:
+def load_authorized_witness_keys(path: Path | None) -> set[str] | None:
+    """Load allowlist of witness public keys (hex). None = no allowlist filter.
+
+    File formats: JSON list of hex strings, or JSON {\"keys\":[...]}, or one hex per line.
+    """
+    if path is None:
+        return None
+    if not path.is_file():
+        raise SignError(f"witness allowlist not found: {path}")
+    text = path.read_text(encoding="utf-8").strip()
+    keys: set[str] = set()
+    if text.startswith("{") or text.startswith("["):
+        data = json.loads(text)
+        if isinstance(data, list):
+            raw = data
+        elif isinstance(data, dict):
+            raw = data.get("keys") or data.get("authorized") or []
+        else:
+            raise SignError("witness allowlist JSON must be list or object with keys[]")
+        for item in raw:
+            keys.add(str(item).strip().lower())
+    else:
+        for line in text.splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                keys.add(line.lower())
+    if not keys:
+        raise SignError("witness allowlist is empty")
+    return keys
+
+
+def verify_witnesses(
+    manifest: Manifest,
+    *,
+    threshold: int = 0,
+    authorized: set[str] | None = None,
+) -> dict:
+    """Verify witness signatures; optional m-of-n against authorized key set.
+
+    Borrowed from quorum-witness practice: distinct authorized keys only; one
+    actor cannot inflate count by repeating the same key.
+    """
     if not manifest.witnesses:
-        return {"ok": True, "verdict": SIG_UNSIGNED, "valid": 0, "invalid": 0}
+        met = threshold <= 0
+        return {
+            "ok": met,
+            "verdict": SIG_UNSIGNED,
+            "valid": 0,
+            "invalid": 0,
+            "authorized_valid": 0,
+            "threshold": threshold,
+            "quorum_ok": met,
+        }
     if not _HAS_CRYPTO:
-        return {"ok": False, "verdict": SIG_NONE, "valid": 0, "invalid": 0}
+        return {
+            "ok": False,
+            "verdict": SIG_NONE,
+            "valid": 0,
+            "invalid": 0,
+            "authorized_valid": 0,
+            "threshold": threshold,
+            "quorum_ok": False,
+        }
     payload = canonical_bytes(manifest)
     valid = 0
     invalid = 0
+    authorized_valid_keys: set[str] = set()
     for w in manifest.witnesses:
         try:
             pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(w.public_key_hex))
             pub.verify(bytes.fromhex(w.signature_hex), payload)
             valid += 1
+            pk = w.public_key_hex.lower()
+            if authorized is None or pk in authorized:
+                authorized_valid_keys.add(pk)
         except Exception:
             invalid += 1
+    auth_count = len(authorized_valid_keys)
+    quorum_ok = True if threshold <= 0 else auth_count >= threshold
     if invalid:
-        return {"ok": False, "verdict": SIG_INVALID, "valid": valid, "invalid": invalid}
-    return {"ok": True, "verdict": SIG_VALID, "valid": valid, "invalid": 0}
+        return {
+            "ok": False,
+            "verdict": SIG_INVALID,
+            "valid": valid,
+            "invalid": invalid,
+            "authorized_valid": auth_count,
+            "threshold": threshold,
+            "quorum_ok": False,
+        }
+    return {
+        "ok": quorum_ok,
+        "verdict": SIG_VALID if valid else SIG_UNSIGNED,
+        "valid": valid,
+        "invalid": 0,
+        "authorized_valid": auth_count,
+        "threshold": threshold,
+        "quorum_ok": quorum_ok,
+    }

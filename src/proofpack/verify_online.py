@@ -40,14 +40,23 @@ def verify_pack_modes(
     mode: str = VERIFY_MODE_OFFLINE,
     journal: bool = True,
     tip_quorum: int = 2,
+    witness_threshold: int = 0,
+    witness_authorized: set[str] | None = None,
 ) -> HybridVerifyResult:
     mode = (mode or VERIFY_MODE_OFFLINE).lower()
     if mode not in (VERIFY_MODE_OFFLINE, VERIFY_MODE_ONLINE):
         raise VerifyError(f"refuse: unknown verify mode {mode!r}")
 
     result = verify_pack(pack, content_path=content_path, journal=journal)
-    report = build_honesty_report(result)
+    report = build_honesty_report(
+        result,
+        witness_threshold=witness_threshold,
+        witness_authorized=witness_authorized,
+    )
     local_ok = integrity_ok(report)
+    if witness_threshold > 0 and not report.witness_quorum.get("quorum_ok"):
+        extra = f"witness quorum failed ({witness_threshold} required)"
+        report.note = f"{report.note}; {extra}" if report.note else extra
     temporal = load_temporal(result.pack_manifest.parent)
     profile = temporal.profile if temporal else "local"
 
