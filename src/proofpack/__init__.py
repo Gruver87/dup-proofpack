@@ -1,6 +1,6 @@
 """DUP ProofPack — local fail-closed content seal (hashes + honest claims)."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # Honest vocabulary — never invent PASS / authentic / human-made
 STATUS_SEALED = "sealed"
@@ -21,3 +21,10 @@ SIG_UNSIGNED = "unsigned"
 EVIDENCE_HASH_ONLY = "hash_only"
 EVIDENCE_SIGNED_LOCAL = "signed_local"
 EVIDENCE_SIGNED_WITNESS = "signed_witness"
+
+# Temporal / anti-backdate ladder (OTS / registry / DUP tip) — not authorship
+TEMPORAL_UNANCHORED = "unanchored"
+TEMPORAL_PENDING = "pending"
+TEMPORAL_ANCHORED = "anchored"
+TEMPORAL_BACKDATE_SUSPECT = "backdate_suspect"
+TEMPORAL_REFUSED = "refused"

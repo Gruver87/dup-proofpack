@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dup-proofpack"
-version = "0.3.0"
+version = "0.4.0"
 description = "Local fail-closed content seal — hashes + honest claims. No API keys. Not C2PA / not 'human-made'."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -26,6 +26,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+anchor = ["opentimestamps>=0.5.0"]
 
 [project.scripts]
 proofpack = "proofpack.cli:main"

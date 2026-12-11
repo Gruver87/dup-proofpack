@@ -1,9 +1,10 @@
 # DUP ProofPack
 
 **Local fail-closed content seal** — SHA-256 + honest claims (+ optional local/witness Ed25519).  
-Not C2PA. Not “authentic” / “human-made”. No API keys. No cloud.
+**Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
+Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.3.0  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.4.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -12,11 +13,20 @@ Repo: https://github.com/Gruver87/dup-proofpack
 |--------|--------|
 | `status` | `sealed` \| `incomplete` \| `refused` |
 | `evidence_class` | `hash_only` \| `signed_local` \| `signed_witness` |
+| `temporal_status` | `unanchored` \| `pending` \| `anchored` |
 | bytes | `ok` \| `mismatch` \| `missing` |
 
 Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **`trust_assumptions`**.  
 Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
-`capture=complete` without `--close` → `incomplete` + verify fails integrity.
+`capture=complete` without `--close` → `incomplete` + verify fails integrity.  
+Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
+
+### Anti-backdate stack (borrowed honesty from DUP tip/WS)
+
+1. **Immutable pack** — cannot silently overwrite `manifest.json`  
+2. **Local registry** — same `content_sha256` cannot claim an earlier `sealed_at` without `--prev` lineage  
+3. **OpenTimestamps** — `proofpack anchor PACK` / `--anchor-ots` (optional `[anchor]` extra)  
+4. **DUP tip bind** — `--bind-dup-tip` observes mesh `/status` (ports 18180–18182 or `PROOFPACK_DUP_TIP_URL`)
 
 ## Install (Windows)
 
@@ -32,17 +42,15 @@ proofpack doctor
 
 ```bash
 proofpack seal PATH --claim model=local --gap LOG_DROP=missing-tool --close
-proofpack seal PATH --embed --sign --witness-key-dir D:\keys\witness --prev OLD.proofpack
-proofpack seal PATH --prompt "..." --response "..." --session-id s1 --model local
-proofpack close PACK --sign
-proofpack verify PACK --json
+proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
+proofpack seal PATH --prev OLD.proofpack   # lineage for re-seal
+proofpack anchor PACK                      # OTS stamp commitment
+proofpack anchor-upgrade PACK
+proofpack registry --json
+proofpack verify PACK --json               # includes temporal_status
 proofpack diff A.proofpack B.proofpack
 proofpack watch PACK --once
-proofpack journal --verify
-proofpack policy --claim "x=PASS"   # refuses
-proofpack share PACK --format md
-proofpack keygen --key-dir .\keys
-proofpack witness PACK --key-dir .\witness-keys
+pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 ```
 
 ## MCP

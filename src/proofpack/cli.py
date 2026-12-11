@@ -53,6 +53,21 @@ def _build_parser() -> argparse.ArgumentParser:
     seal_p.add_argument("--close", action="store_true", help="Declare session endpoint closed")
     seal_p.add_argument("--prev", type=Path, help="Previous pack for lineage (prev_manifest_sha256)")
     seal_p.add_argument("--allow-exec", action="store_true", help="Allow embed of executable-like suffixes")
+    seal_p.add_argument(
+        "--allow-replace",
+        action="store_true",
+        help="Allow overwrite of existing pack (destroys prior local evidence)",
+    )
+    seal_p.add_argument(
+        "--anchor-ots",
+        action="store_true",
+        help="Stamp commitment via OpenTimestamps calendars after seal",
+    )
+    seal_p.add_argument(
+        "--bind-dup-tip",
+        action="store_true",
+        help="Bind observation of local DUP /status tip (mesh :18180 or PROOFPACK_DUP_TIP_URL)",
+    )
     seal_p.add_argument("--prompt", help="Agent: hash prompt into claim prompt_sha256")
     seal_p.add_argument("--response", help="Agent: hash response into claim response_sha256")
     seal_p.add_argument("--tool-trace", help="Agent: hash tool trace into claim tool_trace_sha256")
@@ -60,6 +75,17 @@ def _build_parser() -> argparse.ArgumentParser:
     seal_p.add_argument("--model", help="Agent: model claim")
     seal_p.add_argument("--dry-run", action="store_true")
     seal_p.add_argument("--json", action="store_true")
+
+    anc = sub.add_parser("anchor", help="OpenTimestamps-stamp pack commitment (anti-backdate)")
+    anc.add_argument("pack", type=Path)
+    anc.add_argument("--json", action="store_true")
+
+    anc_up = sub.add_parser("anchor-upgrade", help="Refresh temporal status from .ots")
+    anc_up.add_argument("pack", type=Path)
+    anc_up.add_argument("--json", action="store_true")
+
+    reg = sub.add_parser("registry", help="Verify local anti-backdate seal registry chain")
+    reg.add_argument("--json", action="store_true")
 
     close_p = sub.add_parser("close", help="Mark pack session_closed (re-seal body; re-sign optional)")
     close_p.add_argument("pack", type=Path)
@@ -271,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
                     close=bool(args.close),
                     prev=args.prev,
                     witness_key_dir=args.witness_key_dir,
+                    allow_replace=bool(args.allow_replace),
+                    bind_dup_tip=bool(args.bind_dup_tip),
+                    anchor_ots=bool(args.anchor_ots),
                 )
             elif args.dir is not None:
                 result = seal_directory(
@@ -289,6 +318,9 @@ def main(argv: list[str] | None = None) -> int:
                     prev=args.prev,
                     witness_key_dir=args.witness_key_dir,
                     allow_exec=bool(args.allow_exec),
+                    allow_replace=bool(args.allow_replace),
+                    bind_dup_tip=bool(args.bind_dup_tip),
+                    anchor_ots=bool(args.anchor_ots),
                 )
             elif len(args.paths) == 0:
                 raise SealError("refuse: provide path(s), --stdin, or --dir")
@@ -308,6 +340,9 @@ def main(argv: list[str] | None = None) -> int:
                     prev=args.prev,
                     witness_key_dir=args.witness_key_dir,
                     allow_exec=bool(args.allow_exec),
+                    allow_replace=bool(args.allow_replace),
+                    bind_dup_tip=bool(args.bind_dup_tip),
+                    anchor_ots=bool(args.anchor_ots),
                 )
             else:
                 if args.out is None:
@@ -327,12 +362,50 @@ def main(argv: list[str] | None = None) -> int:
                     prev=args.prev,
                     witness_key_dir=args.witness_key_dir,
                     allow_exec=bool(args.allow_exec),
+                    allow_replace=bool(args.allow_replace),
+                    bind_dup_tip=bool(args.bind_dup_tip),
+                    anchor_ots=bool(args.anchor_ots),
                 )
         except SealError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         _print_seal(result, as_json=bool(args.json))
         return 0
+
+    if args.cmd == "anchor":
+        from proofpack.anchor_ots import AnchorError, stamp_pack
+
+        try:
+            state = stamp_pack(args.pack)
+        except AnchorError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        payload = state.to_dict()
+        print(json.dumps(payload, indent=2, ensure_ascii=False) if args.json else (
+            f"ANCHOR {state.anchor_status}\ncommitment={state.commitment_sha256}\n"
+            f"ots={state.ots_file}\n(calendars submitted; Bitcoin confirm pending)"
+        ))
+        return 0
+
+    if args.cmd == "anchor-upgrade":
+        from proofpack.anchor_ots import AnchorError, upgrade_pack_status
+
+        try:
+            state = upgrade_pack_status(args.pack)
+        except AnchorError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(state.to_dict(), indent=2, ensure_ascii=False) if args.json else (
+            f"ANCHOR-UPGRADE {state.anchor_status} height={state.ots_bitcoin_height}"
+        ))
+        return 0
+
+    if args.cmd == "registry":
+        from proofpack.registry import verify_registry
+
+        result = verify_registry()
+        print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else result)
+        return 0 if result.get("ok") else 1
 
     if args.cmd == "close":
         try:

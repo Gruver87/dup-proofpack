@@ -13,11 +13,15 @@ from proofpack import (
     SIG_NONE,
     SIG_UNSIGNED,
     SIG_VALID,
+    TEMPORAL_ANCHORED,
+    TEMPORAL_PENDING,
+    TEMPORAL_UNANCHORED,
     VERIFY_OK,
 )
 from proofpack.manifest import compute_manifest_sha256
 from proofpack.merkle import merkle_root_hex
 from proofpack.sign import verify_signature, verify_witnesses
+from proofpack.temporal import assess_clock_vs_anchor, load_temporal
 from proofpack.verify import VerifyResult
 
 PROVES_HASH_OK = "content bytes match sealed content_sha256 (integrity since seal)"
@@ -33,6 +37,7 @@ DOES_NOT = [
     "trust in the claim key=value statements",
     "that a missing source file still exists unchanged on another machine (without embed)",
     "that capture of an agent run was complete (unless gaps/close are explicit and checked)",
+    "that sealed_at clock claim equals real-world time (without OTS/Bitcoin attestation)",
 ]
 
 TRUST_ASSUMPTIONS = {
@@ -66,6 +71,8 @@ class HonestyReport:
     manifest_status: str | None = None
     embedded: bool = False
     scope_dishonest: bool = False
+    temporal_status: str = TEMPORAL_UNANCHORED
+    temporal: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -134,6 +141,32 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
             "scope dishonest: claim capture=complete/full without session_closed"
         )
 
+    pack_dir = result.pack_manifest.parent
+    temporal = load_temporal(pack_dir)
+    temporal_status = temporal.anchor_status if temporal else TEMPORAL_UNANCHORED
+    temporal_dict = temporal.to_dict() if temporal else {}
+    if temporal:
+        if temporal.anchor_status == TEMPORAL_ANCHORED:
+            proves.append(
+                "OpenTimestamps path includes Bitcoin attestation (existence-by-time of commitment)"
+            )
+        elif temporal.anchor_status == TEMPORAL_PENDING:
+            note_parts.append("OTS pending Bitcoin confirmation")
+        if temporal.dup_tip and temporal.dup_tip.tip_hash:
+            proves.append(
+                "DUP tip was observed at seal/anchor time (machine observation only)"
+            )
+        clock_note = assess_clock_vs_anchor(temporal)
+        if clock_note:
+            note_parts.append(clock_note)
+        if temporal.registry_event_sha256:
+            note_parts.append("registered in local anti-backdate seal registry")
+
+    ta = dict(TRUST_ASSUMPTIONS)
+    ta["sealed_at_is_clock_claim_only"] = True
+    ta["ots_external_time"] = temporal_status in (TEMPORAL_PENDING, TEMPORAL_ANCHORED)
+    ta["ots_bitcoind_verified"] = False
+
     return HonestyReport(
         bytes_verdict=result.verdict,
         signature_verdict=sig_v,
@@ -147,13 +180,15 @@ def build_honesty_report(result: VerifyResult) -> HonestyReport:
         session_closed=bool(m.session_closed),
         proves=proves,
         does_not_prove=list(DOES_NOT),
-        trust_assumptions=dict(TRUST_ASSUMPTIONS),
+        trust_assumptions=ta,
         note="; ".join(note_parts),
         expected_sha256=result.expected_sha256,
         actual_sha256=result.actual_sha256,
         manifest_status=m.status,
         embedded=bool(m.embedded),
         scope_dishonest=scope_dishonest,
+        temporal_status=temporal_status,
+        temporal=temporal_dict,
     )
 
 

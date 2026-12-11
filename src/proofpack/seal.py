@@ -28,7 +28,15 @@ from proofpack.packio import export_zip
 from proofpack.paths import default_pack_dir, find_pack_manifest, manifest_path
 from proofpack.policy import PolicyError, check_claims_and_steps
 from proofpack.presets import apply_preset
+from proofpack.registry import RegistryError, register_seal
 from proofpack.sign import SignError, add_witness, sign_manifest
+from proofpack.temporal import (
+    TemporalState,
+    commitment_sha256,
+    save_temporal,
+    utc_now,
+    write_commitment_bin,
+)
 
 
 class SealError(Exception):
@@ -42,10 +50,21 @@ class SealResult:
     manifest: Manifest
     dry_run: bool
     zip_path: Path | None = None
+    temporal: TemporalState | None = None
 
     @property
     def status(self) -> str:
         return self.manifest.status
+
+
+def _refuse_overwrite(pack: Path, *, allow_replace: bool) -> None:
+    man = manifest_path(pack)
+    if man.is_file() and not allow_replace:
+        raise SealError(
+            f"refuse: pack already exists (anti-rewrite): {pack}. "
+            "Choose a new -o path, use --prev lineage, or pass --allow-replace "
+            "(replace destroys prior local evidence — not recommended)."
+        )
 
 
 def _parse_claims(claims: list[str] | None) -> list[Claim]:
@@ -98,6 +117,11 @@ def _finish(
     witness_key_dir: Path | None,
     make_zip: bool,
     journal: bool,
+    allow_replace: bool = False,
+    register: bool = True,
+    bind_dup_tip: bool = False,
+    anchor_ots: bool = False,
+    registry_path: Path | None = None,
 ) -> SealResult:
     if manifest.files:
         manifest.files_merkle_root = merkle_root_hex(manifest.files)
@@ -117,9 +141,56 @@ def _finish(
     if dry_run:
         return SealResult(pack_dir=pack, manifest_path=man, manifest=manifest, dry_run=True)
 
+    _refuse_overwrite(pack, allow_replace=allow_replace)
     pack.mkdir(parents=True, exist_ok=True)
     save_manifest(man, manifest)
     _write_digest_sidecar(pack, manifest)
+
+    content = manifest.content_sha256 or ""
+    mhash = manifest.manifest_sha256 or ""
+    commit = commitment_sha256(mhash, content) if content and mhash else None
+    temporal = TemporalState(
+        commitment_sha256=commit,
+        manifest_sha256=mhash or None,
+        content_sha256=content or None,
+        sealed_at_claim=manifest.sealed_at,
+        observed_at=utc_now(),
+    )
+    if commit:
+        write_commitment_bin(pack, commit)
+
+    if bind_dup_tip:
+        try:
+            from proofpack.anchor_dup import fetch_dup_tip
+
+            temporal.dup_tip = fetch_dup_tip()
+        except Exception as exc:  # noqa: BLE001
+            raise SealError(str(exc)) from exc
+
+    if register and content and mhash:
+        try:
+            row = register_seal(
+                content_sha256=content,
+                manifest_sha256=mhash,
+                sealed_at_claim=manifest.sealed_at,
+                pack_dir=str(pack),
+                prev_manifest_sha256=manifest.prev_manifest_sha256,
+                path=registry_path,
+            )
+            temporal.registry_event_sha256 = str(row.get("event_sha256") or "")
+        except RegistryError as exc:
+            raise SealError(str(exc)) from exc
+
+    save_temporal(pack, temporal)
+
+    if anchor_ots:
+        try:
+            from proofpack.anchor_ots import stamp_pack
+
+            temporal = stamp_pack(pack)
+        except Exception as exc:  # noqa: BLE001
+            raise SealError(str(exc)) from exc
+
     zip_path = None
     if make_zip:
         zip_path = export_zip(pack)
@@ -132,11 +203,13 @@ def _finish(
                 "pack_dir": str(pack),
                 "content_sha256": manifest.content_sha256,
                 "manifest_sha256": manifest.manifest_sha256,
+                "commitment_sha256": commit,
                 "signed": bool(manifest.signature),
                 "witnesses": len(manifest.witnesses),
                 "embedded": manifest.embedded,
                 "session_closed": manifest.session_closed,
                 "gaps": len(manifest.gaps),
+                "anchor_status": temporal.anchor_status,
             }
         )
     return SealResult(
@@ -145,6 +218,7 @@ def _finish(
         manifest=manifest,
         dry_run=False,
         zip_path=zip_path,
+        temporal=temporal,
     )
 
 
@@ -166,7 +240,14 @@ def seal_path(
     witness_key_dir: Path | None = None,
     allow_exec: bool = False,
     max_bytes: int | None = None,
+    allow_replace: bool = False,
+    register: bool | None = None,
+    bind_dup_tip: bool = False,
+    anchor_ots: bool = False,
+    registry_path: Path | None = None,
 ) -> SealResult:
+    if register is None:
+        register = journal
     try:
         source = resolve_strict(source)
     except CapsError as exc:
@@ -249,6 +330,11 @@ def seal_path(
         witness_key_dir=witness_key_dir,
         make_zip=make_zip,
         journal=journal,
+        allow_replace=allow_replace,
+        register=register,
+        bind_dup_tip=bind_dup_tip,
+        anchor_ots=anchor_ots,
+        registry_path=registry_path,
     )
 
 
@@ -269,7 +355,14 @@ def seal_paths(
     prev: Path | None = None,
     witness_key_dir: Path | None = None,
     allow_exec: bool = False,
+    allow_replace: bool = False,
+    register: bool | None = None,
+    bind_dup_tip: bool = False,
+    anchor_ots: bool = False,
+    registry_path: Path | None = None,
 ) -> SealResult:
+    if register is None:
+        register = journal
     if not sources:
         raise SealError("refuse: no files to seal")
     try:
@@ -365,6 +458,11 @@ def seal_paths(
         witness_key_dir=witness_key_dir,
         make_zip=make_zip,
         journal=journal,
+        allow_replace=allow_replace,
+        register=register,
+        bind_dup_tip=bind_dup_tip,
+        anchor_ots=anchor_ots,
+        registry_path=registry_path,
     )
 
 
@@ -386,6 +484,11 @@ def seal_directory(
     witness_key_dir: Path | None = None,
     allow_exec: bool = False,
     pattern: str = "*",
+    allow_replace: bool = False,
+    register: bool = True,
+    bind_dup_tip: bool = False,
+    anchor_ots: bool = False,
+    registry_path: Path | None = None,
 ) -> SealResult:
     directory = directory.expanduser()
     if not directory.is_dir():
@@ -410,6 +513,11 @@ def seal_directory(
         prev=prev,
         witness_key_dir=witness_key_dir,
         allow_exec=allow_exec,
+        allow_replace=allow_replace,
+        register=register,
+        bind_dup_tip=bind_dup_tip,
+        anchor_ots=anchor_ots,
+        registry_path=registry_path,
     )
 
 
@@ -429,7 +537,14 @@ def seal_text(
     close: bool = False,
     prev: Path | None = None,
     witness_key_dir: Path | None = None,
+    allow_replace: bool = False,
+    register: bool | None = None,
+    bind_dup_tip: bool = False,
+    anchor_ots: bool = False,
+    registry_path: Path | None = None,
 ) -> SealResult:
+    if register is None:
+        register = journal
     if preset:
         try:
             claims, steps = apply_preset(preset, claims=claims, steps=steps)
@@ -485,10 +600,22 @@ def seal_text(
         witness_key_dir=witness_key_dir,
         make_zip=make_zip,
         journal=journal,
+        allow_replace=allow_replace,
+        register=register,
+        bind_dup_tip=bind_dup_tip,
+        anchor_ots=anchor_ots,
+        registry_path=registry_path,
     )
 
 
-def close_pack(pack: Path, *, sign: bool = False, journal: bool = True) -> SealResult:
+def close_pack(
+    pack: Path,
+    *,
+    sign: bool = False,
+    journal: bool = True,
+    register: bool | None = None,
+    registry_path: Path | None = None,
+) -> SealResult:
     """Mark an existing pack session_closed=true (re-hash body → new manifest_sha256)."""
     try:
         man_path = find_pack_manifest(pack)
@@ -497,14 +624,18 @@ def close_pack(pack: Path, *, sign: bool = False, journal: bool = True) -> SealR
     manifest = load_manifest(man_path)
     if manifest.session_closed:
         raise SealError("refuse: pack already session_closed")
+    old_hash = manifest.manifest_sha256
     # Closing changes body — drop old signatures (must re-sign)
     manifest.session_closed = True
     manifest.closed_at = utc_now_iso()
     manifest.signature = None
     manifest.witnesses = []
+    if old_hash:
+        manifest.prev_manifest_sha256 = old_hash
     if manifest.status == STATUS_INCOMPLETE and manifest.content_sha256:
-        # endpoint now declared; restore sealed if digest present
         manifest.status = STATUS_SEALED
+    if register is None:
+        register = journal
     pack_dir = man_path.parent
     return _finish(
         manifest,
@@ -514,4 +645,7 @@ def close_pack(pack: Path, *, sign: bool = False, journal: bool = True) -> SealR
         witness_key_dir=None,
         make_zip=False,
         journal=journal,
+        allow_replace=True,
+        register=bool(register),
+        registry_path=registry_path,
     )
