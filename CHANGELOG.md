@@ -4,8 +4,13 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
-- **Glama MCP prep:** `glama.json`, `Dockerfile` (stdio `proofpack mcp`, no secrets), `server.json`, [`docs/GLAMA.md`](docs/GLAMA.md).
-- Operator: Add MCP Server on glama.ai → claim with GitHub + `glama.json`. Score badge ≠ PASS.
+## 0.9.3 — 2026-12-11
+
+- **Glama TDQS:** MCP `TOOLS` enriched — `title`, when/when-not + sibling guidance, MCP
+  `annotations`, per-parameter `description`s, documented `outputSchema`.
+  Hygiene tests: `tests/test_mcp_tdqs.py`. Aim: raise Glama tool-definition score.
+  Glama grade ≠ PASS ≠ soak.
+- Prior Glama prep (`glama.json`, `Dockerfile`, `server.json`, [`docs/GLAMA.md`](docs/GLAMA.md)) remains.
 
 ## 0.9.2 — 2026-12-11
 

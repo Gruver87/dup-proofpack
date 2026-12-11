@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/dup-proofpack.svg)](https://pypi.org/project/dup-proofpack/)
 [![Glama MCP](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
 
-**DUP Labs** · content integrity that refuses green theatre · **v0.9.2** · [presentation-ready](docs/PRESENTATION.md) · [PyPI](https://pypi.org/project/dup-proofpack/)
+**DUP Labs** · content integrity that refuses green theatre · **v0.9.3** · [presentation-ready](docs/PRESENTATION.md) · [PyPI](https://pypi.org/project/dup-proofpack/)
 
 > Peers sell **valid**. DUP sells the **hole map**.
 

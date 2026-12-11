@@ -34,6 +34,14 @@ docker build -t dup-proofpack-mcp .
   | docker run --rm -i dup-proofpack-mcp
 ```
 
+## TDQS (tool definitions)
+
+Glama **TDQS** scores `tools/list` quality (purpose, when/when-not, annotations,
+per-param descriptions, outputSchema) — not runtime correctness and not PASS.
+
+After shipping schema improvements: pin the new commit SHA on the Glama build,
+rebuild, wait for rescan. Discoverability % is a separate metric.
+
 ## Honesty
 
 Glama score / badges ≠ PASS ≠ soak. Do not claim a Glama grade until a fresh scan is on the listing.

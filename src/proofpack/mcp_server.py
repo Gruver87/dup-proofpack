@@ -16,146 +16,474 @@ from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, seal_path
 from proofpack.verify import VerifyError, verify_pack
 
+# TDQS-oriented tool defs (Glama): purpose + when/when-not + annotations +
+# per-param descriptions + documented outputSchema. Score ≠ PASS ≠ soak.
+_PATH = {
+    "type": "string",
+    "description": "Absolute or workspace-relative filesystem path.",
+}
+_PACK = {
+    "type": "string",
+    "description": "Path to a .proofpack directory (or pack root with manifest).",
+}
+_CONTENT = {
+    "type": "string",
+    "description": (
+        "Optional path to the sealed content bytes. Omit when the pack embeds "
+        "or resolves content itself."
+    ),
+}
+_MODE = {
+    "type": "string",
+    "enum": ["offline", "online"],
+    "description": (
+        "offline = local integrity only; online = also probe optional OTS/Rekor/"
+        "DUP tip rails (network refuse is honest, not a crash)."
+    ),
+}
+_CLAIMS = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": (
+        "Self-assertion claim strings (e.g. kind=agent-output). Never use PASS/"
+        "authentic/human-made — proofpack_policy_check will refuse them."
+    ),
+}
+_STEPS = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "Human-readable process steps recorded in the manifest (not proof).",
+}
+_GAPS = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "Explicit honesty gaps the operator acknowledges (encouraged).",
+}
+_PRESET = {
+    "type": "string",
+    "enum": ["agent", "transcript", "local"],
+    "description": "Named claim/step preset merged before seal. Still self-assertions.",
+}
+_CLOSE = {
+    "type": "boolean",
+    "description": "If true, attempt close semantics on the seal path (see CLI --close).",
+}
+_OK_ERR = {
+    "type": "object",
+    "properties": {
+        "ok": {"type": "boolean", "description": "Tool-level success flag (not a PASS grade)."},
+        "error": {"type": "string", "description": "Present when ok=false."},
+    },
+    "required": ["ok"],
+}
+
 TOOLS = [
     {
         "name": "proofpack_hash",
-        "description": "SHA-256 a local file. Read-only.",
+        "title": "Hash file (SHA-256)",
+        "description": (
+            "Compute SHA-256 and size of one local file. Use for a quick digest before "
+            "seal/verify. Do not use for pack integrity — use proofpack_verify. "
+            "Does not write disk and needs no credentials."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
-            "properties": {"path": {"type": "string"}},
+            "properties": {"path": {**_PATH, "description": "File to hash (must exist)."}},
             "required": ["path"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "path": {"type": "string"},
+                "sha256": {"type": "string", "description": "Lowercase hex digest."},
+                "size_bytes": {"type": "integer"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_verify",
-        "description": "Verify pack; offline or online (OTS + DUP tip quorum). Honesty ladder.",
+        "title": "Verify pack",
+        "description": (
+            "Verify a ProofPack against the honesty ladder (local integrity; optional "
+            "online rails). Use when you need ok/mismatch for a pack. For residual "
+            "attack surface after verify use proofpack_redteam; for rail triad map use "
+            "proofpack_scorecard; for operator contract use proofpack_require. "
+            "Never treat ok as PASS/authorship. Online mode may call public networks; "
+            "refuse/unavailable is a valid honest outcome."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "pack": {"type": "string"},
-                "content": {"type": "string"},
-                "mode": {"type": "string", "enum": ["offline", "online"]},
-            },
+            "properties": {"pack": _PACK, "content": _CONTENT, "mode": _MODE},
             "required": ["pack"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "local_ok": {"type": "boolean"},
+                "hybrid_ok": {"type": ["boolean", "null"]},
+                "evidence_class": {"type": "string"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_redteam",
+        "title": "Residual Attack Surface (RAS)",
         "description": (
-            "Residual Attack Surface: what an adversary can still assert after green verify. "
-            "Deterministic still_attackable + rail_matrix. Not a peer green badge."
+            "List what an adversary can still assert after a green local verify: "
+            "still_attackable + rail_matrix (schema proofpack.attack_surface.v1). "
+            "Use after proofpack_verify when you need the hole map, not a badge. "
+            "Do not use as a peer 'valid' score — residuals are expected; empty "
+            "residual would be dishonest. Offline-only; prefer proofpack_scorecard "
+            "when you also need temporal_discord / key_status / lineage rails."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
-            "properties": {"pack": {"type": "string"}, "content": {"type": "string"}},
+            "properties": {"pack": _PACK, "content": _CONTENT},
             "required": ["pack"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "schema": {"type": "string"},
+                "residual_count": {"type": "integer"},
+                "still_attackable": {"type": "array", "items": {"type": "string"}},
+                "rail_matrix": {"type": "object"},
+                "surface_sha256": {"type": "string"},
+                "evidence_class": {"type": "string"},
+                "note": {"type": "string"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_diff",
-        "description": "Diff two packs (same content hash vs claim story).",
+        "title": "Diff two packs",
+        "description": (
+            "Compare two ProofPack manifests: same content hash vs divergent claim "
+            "story. Use to audit two seals of related bytes. Not a verify — use "
+            "proofpack_verify per pack first if integrity is unknown. Read-only."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
-            "properties": {"pack_a": {"type": "string"}, "pack_b": {"type": "string"}},
+            "properties": {
+                "pack_a": {**_PACK, "description": "First pack path."},
+                "pack_b": {**_PACK, "description": "Second pack path."},
+            },
             "required": ["pack_a", "pack_b"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "same_content": {"type": "boolean"},
+                "claim_delta": {"type": "object"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_journal_verify",
-        "description": "Verify local hash-chained journal integrity.",
-        "inputSchema": {"type": "object", "properties": {}},
+        "title": "Verify local journal",
+        "description": (
+            "Verify integrity of the local hash-chained seal journal on this host. "
+            "Use for operator hygiene of append-only history. No parameters. "
+            "Does not verify a specific pack — use proofpack_verify for that. "
+            "Not a remote audit log or notarization."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "ok": {"type": "boolean"},
+                "entries": {"type": "integer"},
+                "error": {"type": "string"},
+            },
+        },
     },
     {
         "name": "proofpack_policy_check",
-        "description": "Refuse dishonest claim vocabulary (PASS/authentic/human-made).",
+        "title": "Claim vocabulary gate",
+        "description": (
+            "Statically refuse dishonest claim vocabulary (PASS, authentic, "
+            "human-made, and similar) before sealing. Use on draft claims/steps "
+            "prior to proofpack_seal_dry_run or proofpack_seal. Does not touch "
+            "disk and does not evaluate rail contracts — for required_rails use "
+            "proofpack_require. Empty inputs yield an allow/refuse payload for the "
+            "empty set."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
+            "properties": {"claims": _CLAIMS, "steps": _STEPS},
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
             "properties": {
-                "claims": {"type": "array", "items": {"type": "string"}},
-                "steps": {"type": "array", "items": {"type": "string"}},
+                "ok": {
+                    "type": "boolean",
+                    "description": "True when vocabulary is allowed.",
+                },
+                "refused": {
+                    "type": "boolean",
+                    "description": "True when dishonest vocabulary was refused.",
+                },
+                "note": {"type": "string", "description": "Honesty note when ok."},
+                "error": {"type": "string", "description": "Refuse reason when not ok."},
             },
+            "required": ["ok", "refused"],
         },
     },
     {
         "name": "proofpack_seal_dry_run",
-        "description": "Preview a seal (never writes disk).",
+        "title": "Preview seal (no write)",
+        "description": (
+            "Build a seal manifest preview for a file without writing any pack to "
+            "disk. Use to inspect status/claims before committing. For the real "
+            "write use proofpack_seal with confirm_write=true. Run "
+            "proofpack_policy_check first if claims may contain banned words. "
+            "Never creates .proofpack directories."
+        ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "claims": {"type": "array", "items": {"type": "string"}},
-                "steps": {"type": "array", "items": {"type": "string"}},
-                "gaps": {"type": "array", "items": {"type": "string"}},
-                "preset": {"type": "string"},
-                "close": {"type": "boolean"},
+                "path": {**_PATH, "description": "Content file to preview-seal."},
+                "claims": _CLAIMS,
+                "steps": _STEPS,
+                "gaps": _GAPS,
+                "preset": _PRESET,
+                "close": _CLOSE,
             },
             "required": ["path"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "dry_run_only": {"type": "boolean"},
+                "status": {"type": "string"},
+                "manifest": {"type": "object"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_seal",
-        "description": "Seal to disk. Requires confirm_write=true.",
+        "title": "Seal to disk",
+        "description": (
+            "Write a .proofpack beside the content file (manifest + evidence). "
+            "Destructive/side-effecting: creates directories and may embed bytes. "
+            "Hard refuse unless confirm_write is exactly true. Prefer "
+            "proofpack_seal_dry_run first; check claims with proofpack_policy_check. "
+            "Does not prove authorship or authenticity — sealed ≠ PASS."
+        ),
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "confirm_write": {"type": "boolean"},
-                "claims": {"type": "array", "items": {"type": "string"}},
-                "steps": {"type": "array", "items": {"type": "string"}},
-                "gaps": {"type": "array", "items": {"type": "string"}},
-                "preset": {"type": "string"},
-                "embed": {"type": "boolean"},
-                "close": {"type": "boolean"},
+                "path": {**_PATH, "description": "Content file to seal."},
+                "confirm_write": {
+                    "type": "boolean",
+                    "description": "Must be true or the tool refuses without writing.",
+                },
+                "claims": _CLAIMS,
+                "steps": _STEPS,
+                "gaps": _GAPS,
+                "preset": _PRESET,
+                "embed": {
+                    "type": "boolean",
+                    "description": "If true, copy content bytes into the pack.",
+                },
+                "close": _CLOSE,
             },
             "required": ["path", "confirm_write"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "status": {"type": "string"},
+                "pack_dir": {"type": "string"},
+                "manifest": {"type": "object"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_scorecard",
+        "title": "Rail Scorecard",
         "description": (
-            "Fail-closed Rail Scorecard: triad rails + still_attackable + temporal_discord. "
-            "Never emits pass/score/ready. Peers sell valid; DUP sells the hole map."
+            "Emit the fail-closed Rail Scorecard: triad rails + still_attackable + "
+            "temporal_discord (and key/lineage rails when present). Use when the "
+            "operator wants a hole map across rails. Never emits pass/score/ready/"
+            "grade — peers sell valid; DUP sells residuals. For a boolean operator "
+            "contract use proofpack_require; for RAS-only use proofpack_redteam; "
+            "for single-pack ok use proofpack_verify. Online mode may hit public "
+            "networks; unavailable rails stay unavailable."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "pack": {"type": "string"},
-                "content": {"type": "string"},
-                "mode": {"type": "string", "enum": ["offline", "online"]},
-            },
+            "properties": {"pack": _PACK, "content": _CONTENT, "mode": _MODE},
             "required": ["pack"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "rails": {"type": "object"},
+                "still_attackable": {"type": "array", "items": {"type": "string"}},
+                "temporal_discord": {"type": "object"},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_require",
+        "title": "Operator Policy Gate",
         "description": (
-            "Operator Policy Gate: required_rails must be satisfied. "
-            "Returns contract_met + failed_rails — not a PASS/score."
+            "Evaluate an operator_policy.v1 JSON against a pack: returns contract_met "
+            "and failed_rails only. Use when a deployment gate must enforce "
+            "required_rails. Not a score and not PASS — failed_rails list the holes. "
+            "Build the rail map with proofpack_scorecard; vocabulary-only checks use "
+            "proofpack_policy_check. Policy file must already exist on disk."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
-                "pack": {"type": "string"},
-                "policy": {"type": "string", "description": "Path to operator_policy.v1 JSON"},
-                "content": {"type": "string"},
-                "mode": {"type": "string", "enum": ["offline", "online"]},
+                "pack": _PACK,
+                "policy": {
+                    "type": "string",
+                    "description": "Path to operator_policy.v1 JSON (required_rails, etc.).",
+                },
+                "content": _CONTENT,
+                "mode": _MODE,
             },
             "required": ["pack", "policy"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "contract_met": {"type": "boolean"},
+                "failed_rails": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["ok"],
         },
     },
     {
         "name": "proofpack_lineage",
+        "title": "Lineage audit",
         "description": (
-            "Walk prev_manifest_sha256 lineage (local filesystem index only). "
-            "Broken/missing hops are holes — not authorship proof."
+            "Walk prev_manifest_sha256 hops using a local filesystem index only. "
+            "Use to surface broken/missing lineage holes. Not authorship proof and "
+            "not a global registry. Prefer proofpack_scorecard when lineage is one "
+            "rail among many; use this tool for a focused chain walk. Optional "
+            "search_roots limit where packs are indexed."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
-                "pack": {"type": "string"},
-                "search_roots": {"type": "array", "items": {"type": "string"}},
+                "pack": _PACK,
+                "search_roots": {
+                    "type": "array",
+                    "items": _PATH,
+                    "description": (
+                        "Directories to search for prior packs. Omit for default roots."
+                    ),
+                },
             },
             "required": ["pack"],
+            "additionalProperties": False,
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                **_OK_ERR["properties"],
+                "rail": {"type": "object"},
+                "hops": {"type": "array", "items": {"type": "object"}},
+            },
+            "required": ["ok"],
         },
     },
 ]
