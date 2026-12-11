@@ -10,15 +10,37 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "DUP Labs", email = "gruver87@users.noreply.github.com" }]
-keywords = ["provenance", "hash", "seal", "proof", "agent", "mcp"]
+keywords = [
+  "provenance",
+  "content-integrity",
+  "attestation",
+  "fail-closed",
+  "residual-attack-surface",
+  "opentimestamps",
+  "sigstore",
+  "rekor",
+  "supply-chain",
+  "mcp",
+  "agent",
+  "dup-labs",
+  "proofpack",
+  "honesty",
+  "timestamping",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "Topic :: Security :: Cryptography",
+  "Topic :: Software Development :: Quality Assurance",
   "License :: OSI Approved :: MIT License",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
   "cryptography>=42",
@@ -36,6 +58,10 @@ proofpack-ui = "proofpack.launcher:main"
 Homepage = "https://github.com/Gruver87/dup-proofpack"
 Repository = "https://github.com/Gruver87/dup-proofpack"
 Issues = "https://github.com/Gruver87/dup-proofpack/issues"
+Changelog = "https://github.com/Gruver87/dup-proofpack/blob/master/CHANGELOG.md"
+Documentation = "https://github.com/Gruver87/dup-proofpack#docs-start-here"
+"Release Honesty" = "https://github.com/Gruver87/dup-proofpack/blob/master/docs/RELEASE_HONESTY.md"
+
 
 [tool.setuptools.packages.find]
 where = ["src"]

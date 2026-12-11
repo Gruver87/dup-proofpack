@@ -1,108 +1,153 @@
 # DUP ProofPack
 
-**Local fail-closed content seal** — SHA-256 + honest claims (+ optional local/witness Ed25519).  
-**Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
-Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
+[![CI](https://github.com/Gruver87/dup-proofpack/actions/workflows/ci.yml/badge.svg)](https://github.com/Gruver87/dup-proofpack/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![Release](https://img.shields.io/github/v/release/Gruver87/dup-proofpack?include_prereleases)](https://github.com/Gruver87/dup-proofpack/releases)
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.9.0  
+**DUP Labs** · content integrity that refuses green theatre · **v0.9.0**
+
+> Peers sell **valid**. DUP sells the **hole map**.
+
+Local + hybrid **fail-closed content seal**: SHA-256 packs, Residual Attack Surface,
+evidence triad, Rail Scorecard, Operator Policy Gate, key burn/rotate, lineage.
+Optional OpenTimestamps / RFC 3161 TSA / Rekor / DUP L1 tip-bind.
+
+**Not C2PA. Not “authentic”. Not PASS. Not SLSA theatre.**
+
 Repo: https://github.com/Gruver87/dup-proofpack
 
-## Status & evidence (fail-closed)
+---
 
-| Field | Values |
-|--------|--------|
-| `status` | `sealed` \| `incomplete` \| `refused` |
-| `evidence_class` | `hash_only` \| `signed_local` \| `signed_witness` |
-| `temporal_status` | `unanchored` \| `pending` \| `anchored` |
-| bytes | `ok` \| `mismatch` \| `missing` |
+## Why this exists
 
-Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **`trust_assumptions`**.  
-**Residual Attack Surface (фишка):** after green integrity, verify still emits deterministic **`still_attackable[]`** + **`rail_matrix`**. Snapshot: `attack_surface.json` (verify always recomputes).  
-**Evidence triad:** each rail is `satisfied` | `contradicted` | `unavailable` (missing != green).  
-**Registry inclusion:** Rekor-shaped Merkle proof in `registry_inclusion.json` (local log only).  
-**Witness quorum:** `verify --witness-threshold N --witness-allowlist KEYS`.  
-**in-toto export:** `export-intoto` → honesty predicate (not SLSA).  
-**Release Honesty (exclusive):** tag `v*` → GitHub OIDC attest with
-`predicate/release-honesty/v1` (same Sigstore rail as peers, **opposite** claim
-surface — `does_not_prove` includes SLSA/PASS/L1). Verify:
-[`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
-**Rail Scorecard / Policy Gate / Key lifecycle / Lineage:** map of holes, operator
-contract (`require`), local burn/rotate notices, `--prev` walk — never a green score.
-Docs: [`SCORECARD.md`](docs/SCORECARD.md), [`POLICY_GATE.md`](docs/POLICY_GATE.md),
-[`KEY_LIFECYCLE.md`](docs/KEY_LIFECYCLE.md), [`LINEAGE.md`](docs/LINEAGE.md).  
-Dishonest claim words (`PASS`, `authentic`, `human-made`, …) are **refused**.  
-`capture=complete` without `--close` → `incomplete` + verify fails integrity.  
-Existing pack overwrite is **refused** (anti-rewrite) unless `--allow-replace`.
+Most provenance tools answer: *“Is this attestation valid?”*  
+ProofPack answers: *“What can an adversary still claim after green verify?”*
 
-### Profiles
+| Peer world | DUP ProofPack |
+|------------|---------------|
+| C2PA identity badges | **Refuse** — claim ≠ proof; RAS instead |
+| SLSA “builder good” | **Refuse** as trust theatre — honesty `export-intoto` + **Release Honesty** |
+| `gh attestation verify` → valid | Same OIDC rail, **opposite** claim surface (`does_not_prove`) |
+| Green score / grade | **Hard refuse** — Scorecard has no `pass` / `score_percent` |
+| Missing evidence = ok | Triad: `unavailable ≠ satisfied` |
 
-| Profile | External | Behavior |
-|---------|----------|----------|
-| `local` (default) | optional | seal works offline |
-| `hybrid` | **required** | OTS submit + DUP tip **2-of-3**; network fail → pack aborted (not green) |
+Exclusive stack: **RAS** · **honesty ladder** · **hybrid abort** · **Release Honesty** ·
+**L1 ladder to honest `finalized`** · **Scorecard** · **Policy Gate** · **key lifecycle** · **lineage**.
 
-### Anti-backdate stack (DUP tip/WS honesty + external)
+---
 
-1. **Immutable pack** — refuse overwrite without `--allow-replace`  
-2. **Local registry** — backdated `sealed_at` without `--prev` → REFUSE  
-3. **OpenTimestamps** — calendars + receipts in `temporal.json`  
-4. **DUP tip 2-of-3** — mesh `:18180–18182` or `PROOFPACK_DUP_TIP_URL`  
-5. **Verify `--mode online`** — live OTS inspect + tip quorum re-check
-
-## Install (Windows)
-
-1. `install.bat` → desktop shortcut → http://127.0.0.1:8799/  
-2. Optional: `scripts/install_context_menu.ps1` (Explorer → Seal with ProofPack)
+## 60-second start
 
 ```bash
 pip install -e ".[dev]"
 proofpack doctor
+proofpack seal ./README.md --claim src=lab --close
+proofpack verify ./README.md.proofpack --json
+proofpack scorecard ./README.md.proofpack --json
+proofpack redteam ./README.md.proofpack
 ```
 
-## CLI highlights
+Windows desktop UI: `install.bat` → http://127.0.0.1:8799/  
+Explorer: `scripts/install_context_menu.ps1`
+
+---
+
+## What you get
+
+| Surface | Command / artifact | Honesty |
+|---------|-------------------|---------|
+| Seal | `proofpack seal` | bytes + claims; overwrite refused |
+| Verify | `proofpack verify` | `proves` / `does_not_prove` / triad |
+| Hole map | `proofpack scorecard` | rails + `still_attackable[]` — no score |
+| Operator contract | `proofpack require --policy` | `contract_met` ≠ PASS |
+| Key lifecycle | `key-burn` / `key-rotate` | local notices — not a CA CRL |
+| Lineage | `proofpack lineage` | walk `--prev` (local index) |
+| Release tool | `release-honesty` + tag `v*` | OIDC digest bind for wheel/sdist only |
+| Agents | MCP tools | scorecard / require / lineage / seal |
+
+Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
+
+---
+
+## Docs (start here)
+
+| Doc | Topic |
+|-----|--------|
+| [`docs/PEERS.md`](docs/PEERS.md) | Us vs C2PA / Sigstore / SLSA / OTS — what we borrow vs refuse |
+| [`docs/SCORECARD.md`](docs/SCORECARD.md) | Rail Scorecard — map of holes |
+| [`docs/POLICY_GATE.md`](docs/POLICY_GATE.md) | Operator Policy Gate |
+| [`docs/KEY_LIFECYCLE.md`](docs/KEY_LIFECYCLE.md) | Burn / rotate (answer to revocation lag) |
+| [`docs/LINEAGE.md`](docs/LINEAGE.md) | `--prev` chain audit |
+| [`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md) | GitHub OIDC attest — not SLSA |
+| [`evidence/README.md`](evidence/README.md) | Self-sealed unit corpus (live rails = unavailable) |
+
+---
+
+## CLI map
 
 ```bash
-proofpack seal PATH --claim model=local --gap LOG_DROP=missing-tool --close
-proofpack seal PATH --profile hybrid       # OTS + tip 2-of-3 required
+proofpack seal PATH --claim model=local --gap LOG_DROP=missing --close
+proofpack seal PATH --profile hybrid          # OTS + tip 2-of-3 required
 proofpack seal PATH --embed --sign --bind-dup-tip --anchor-ots
-proofpack verify PACK --mode offline --json
-proofpack verify PACK --mode online --json # live external re-check
-proofpack redteam PACK                     # still_attackable + rail discord
-proofpack export-intoto PACK               # honesty predicate Statement
-proofpack release-honesty dist             # CI: Release Honesty predicate for wheel/sdist
-proofpack release-honesty --hint ARTIFACT  # print gh attestation verify (OIDC, not SLSA)
-proofpack scorecard PACK --json            # Rail Scorecard: triad + RAS (no pass/score)
-proofpack require PACK --policy policy.json  # Operator contract (not PASS)
-proofpack lineage PACK                     # Walk --prev chain (local index)
+proofpack verify PACK --mode offline|online --json
+proofpack scorecard PACK --json               # hole map
+proofpack require PACK --policy examples/operator_policy.bytes.json
+proofpack lineage PACK
 proofpack key-burn / key-rotate / key-status
-proofpack verify PACK --witness-threshold 2 --witness-allowlist keys.json
-proofpack anchor PACK                      # OpenTimestamps
-proofpack anchor-tsa PACK                  # optional RFC 3161 (TSA trust root)
-proofpack anchor-rekor PACK                # optional public Rekor (ECDSA key)
-proofpack dup-commit PACK                  # tip-bound L1 observation (default :18180/proofpack/commit)
-proofpack dup-commit PACK --enqueue-tx     # + mempool_pending tx_ref (JWT + feature_proofpack_tx)
-proofpack dup-commit-upgrade PACK          # included|confirmed_depth|finalized (finalized only if L1 quorum_live)
-proofpack registry --json
-pip install 'dup-proofpack[anchor]'        # OpenTimestamps
-# Live mesh e2e (observation only — not finality):
-#   .\scripts\e2e_dup_commit_mesh.ps1
-# Optional live FreeTSA + public Rekor (refuse is honest; not CI-required):
-#   .\scripts\smoke_optional_rails.ps1
-#   .\scripts\smoke_optional_rails.ps1 -RequireLive
+proofpack redteam PACK
+proofpack export-intoto PACK                  # honesty predicate (not SLSA Build)
+proofpack release-honesty dist
+proofpack release-honesty --hint ARTIFACT.whl
+proofpack anchor / anchor-tsa / anchor-rekor / dup-commit / dup-commit-upgrade
+pip install 'dup-proofpack[anchor]'           # OpenTimestamps extra
 ```
 
-## MCP
+Live mesh e2e (observation — not soak): `.\scripts\e2e_dup_commit_mesh.ps1`  
+Optional FreeTSA + Rekor: `.\scripts\smoke_optional_rails.ps1` (refuse is honest)
 
-`proofpack_hash`, `proofpack_verify`, `proofpack_redteam`, `proofpack_diff`,  
-`proofpack_journal_verify`, `proofpack_policy_check`, `proofpack_seal_dry_run`,  
-`proofpack_seal` (**`confirm_write: true` required**), `proofpack_scorecard`,  
-`proofpack_require`, `proofpack_lineage`.
+---
+
+## MCP (agents)
+
+`proofpack_hash` · `proofpack_verify` · `proofpack_redteam` · `proofpack_scorecard` ·
+`proofpack_require` · `proofpack_lineage` · `proofpack_diff` · `proofpack_journal_verify` ·
+`proofpack_policy_check` · `proofpack_seal_dry_run` · `proofpack_seal` (`confirm_write: true`)
+
+---
+
+## DUP Labs family
+
+| Product | Repo |
+|---------|------|
+| **ProofPack** (this) | https://github.com/Gruver87/dup-proofpack |
+| DUP Protocol (industrial pin) | https://github.com/Gruver87/dup-protocol |
+| DUP Protocol Experimental | https://github.com/Gruver87/dup-protocol-experimental |
+| DUP Presenter | https://github.com/Gruver87/dup-presenter |
+
+Author: **Uladzimir Dabranski (D.U.P.)** · Org: **DUP Labs**
+
+---
+
+## Search keywords
+
+`content integrity` · `provenance` · `attestation` · `fail-closed` · `residual attack surface` ·
+`opentimestamps` · `sigstore` · `rekor` · `supply chain honesty` · `agent seal` · `MCP` ·
+`not C2PA` · `release honesty` · `dup labs` · `proofpack`
+
+Topics on GitHub (clickable): see repository **About → Topics**.
+
+---
 
 ## What this is not
 
-C2PA · AI detection · SLSA-as-trust-theatre · OpenTimestamps-as-core · Presenter/L1/Radar mix-in.  
-(Release Honesty = GitHub OIDC digest bind for tool wheels only — see docs/RELEASE_HONESTY.md.)
+C2PA · AI detection · SLSA-as-trust-theatre · “human-made” claims · Presenter/Radar/pin soak mix-in ·
+green scores · invented finality · 48h soak without a sealed pack.
 
-## License
+CI green ≠ soak. Optional rails ≠ required for local seal.
 
-MIT — see `LICENSE`.
+---
+
+## License & cite
+
+MIT — [`LICENSE`](LICENSE). Cite: [`CITATION.cff`](CITATION.cff). Security: [`SECURITY.md`](SECURITY.md).

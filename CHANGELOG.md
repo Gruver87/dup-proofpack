@@ -4,6 +4,9 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## 0.9.0 — 2026-12-11
 
+Discoverability: README hero + peer table, CITATION.cff, SECURITY.md, CONTRIBUTING.md,
+expanded PyPI/GitHub keywords & topics (search: provenance, fail-closed, RAS, not C2PA).
+
 Operator honesty stack (exclusive — not peer clones):
 
 - **Rail Scorecard** — `proofpack scorecard` (+ MCP `proofpack_scorecard`); triad + RAS +
