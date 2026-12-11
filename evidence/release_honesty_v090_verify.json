@@ -1,0 +1,19 @@
+{
+    "wheel":  "dup_proofpack-0.9.0-py3-none-any.whl",
+    "stdout":  "",
+    "soak":  "not_claimed",
+    "at":  "2026-12-11T16:56:30.3174862Z",
+    "proves":  [
+                   "gh attestation verify exit code for Release Honesty predicate on published v0.9.0 wheel"
+               ],
+    "returncode":  0,
+    "schema":  "proofpack.self_evidence.release_honesty_verify.v1",
+    "does_not_prove":  [
+                           "pack seal",
+                           "L1 finality",
+                           "PASS",
+                           "soak",
+                           "authorship"
+                       ],
+    "note":  "exit 0 = OIDC digest bind verified — not SLSA / not PASS"
+}

@@ -1,0 +1,56 @@
+{
+  "schema": "proofpack.manifest.v1",
+  "tool_version": "0.9.1",
+  "status": "sealed",
+  "content_sha256": "e96cf2c8713ece3b9d7b0ea610899ee9bbf2d18e7fbf224c003be99f94bcf22c",
+  "size_bytes": 792,
+  "source_path": "D:\\DUP_Projects\\dup-proofpack\\evidence\\presentation_complete_20261211T165657Z.json",
+  "source_name": "presentation_complete_20261211T165657Z.json",
+  "sealed_at": "2026-12-11T16:56:57.035052+00:00",
+  "claims": [
+    {
+      "key": "evidence_kind",
+      "value": "presentation_complete",
+      "kind": "claim"
+    },
+    {
+      "key": "soak",
+      "value": "not_claimed",
+      "kind": "claim"
+    },
+    {
+      "key": "honesty_gate",
+      "value": "presentation_complete",
+      "kind": "claim"
+    }
+  ],
+  "steps": [],
+  "gaps": [
+    {
+      "code": "live_mesh",
+      "detail": "unavailable_this_pack",
+      "at": "2026-12-11T16:56:57.034486+00:00"
+    },
+    {
+      "code": "soak",
+      "detail": "not_claimed",
+      "at": "2026-12-11T16:56:57.034511+00:00"
+    }
+  ],
+  "embedded": true,
+  "files": [
+    {
+      "name": "presentation_complete_20261211T165657Z.json",
+      "sha256": "e96cf2c8713ece3b9d7b0ea610899ee9bbf2d18e7fbf224c003be99f94bcf22c",
+      "size_bytes": 792
+    }
+  ],
+  "files_merkle_root": "ba674539eccfee55cfff21296384728e0254544b2beb0fdc68ba1961a61d148a",
+  "prev_manifest_sha256": null,
+  "session_closed": true,
+  "closed_at": "2026-12-11T16:56:57.035065+00:00",
+  "manifest_sha256": "4013935b5e9128d8579f007dd44e858043a96cdad4b5ba6838f04458c6e266a6",
+  "notes": "sealed = content hash recorded at sealed_at. claims/steps are self-assertions, not proof of authorship or non-AI origin. manifest_sha256 covers the canonical manifest body (excludes itself + signature/witnesses). Local/witness signatures prove key possession only — never PASS/authentic/human-made. session_closed=false means endpoint of a run is unproven.",
+  "signature": null,
+  "witnesses": []
+}

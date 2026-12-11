@@ -1,0 +1,22 @@
+{
+  "schema": "proofpack.temporal.v1",
+  "profile": "local",
+  "commitment_sha256": "152a09172924a7db4e00bfc48399578ffa9841c04cb8b9142cdbe46c0f981b5f",
+  "manifest_sha256": "4013935b5e9128d8579f007dd44e858043a96cdad4b5ba6838f04458c6e266a6",
+  "content_sha256": "e96cf2c8713ece3b9d7b0ea610899ee9bbf2d18e7fbf224c003be99f94bcf22c",
+  "sealed_at_claim": "2026-12-11T16:56:57.035052+00:00",
+  "observed_at": "2026-12-11T16:56:57.038788+00:00",
+  "anchor_status": "unanchored",
+  "ots_file": null,
+  "ots_bitcoin_height": null,
+  "ots_attested_as_of": null,
+  "ots_calendars": [],
+  "dup_tip": null,
+  "registry_event_sha256": null,
+  "receipts": [],
+  "hybrid_external_ok": null,
+  "tsa": null,
+  "rekor": null,
+  "dup_commit": null,
+  "notes": "sealed_at in manifest is a local clock claim. Only anchored OpenTimestamps (Bitcoin attestation) is external time evidence. RFC 3161 TSA is a separate trust root (TSA key) — optional, fails differently from OTS. Rekor is optional public transparency — not required for local. dup_commit is an L1 submission receipt client — not on-chain by itself. Registry prevents local backdate stories for the same content. DUP tip bind is an observation, not a chain endorsement. profile=hybrid requires successful external submit (OTS) + tip quorum."
+}

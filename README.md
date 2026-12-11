@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Release](https://img.shields.io/github/v/release/Gruver87/dup-proofpack?include_prereleases)](https://github.com/Gruver87/dup-proofpack/releases)
 
-**DUP Labs** · content integrity that refuses green theatre · **v0.9.0**
+**DUP Labs** · content integrity that refuses green theatre · **v0.9.1** · [presentation-ready](docs/PRESENTATION.md)
 
 > Peers sell **valid**. DUP sells the **hole map**.
 
@@ -69,6 +69,15 @@ Explorer: `scripts/install_context_menu.ps1`
 Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 
 ---
+
+## Presentation
+
+| Doc | Use |
+|-----|-----|
+| [`docs/PRESENTATION.md`](docs/PRESENTATION.md) | One-pager story arc |
+| [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | 3-minute live demo |
+| [`docs/PROJECT_COMPLETE.md`](docs/PROJECT_COMPLETE.md) | Completion gate (honest) |
+| Presenter EN/RU | `dup-presenter` decks `dup-proofpack-pitch-en` / `-ru` |
 
 ## Docs (start here)
 

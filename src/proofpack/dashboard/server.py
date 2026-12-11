@@ -137,6 +137,50 @@ def _share_payload(body: dict) -> tuple[dict, int]:
     }, 200
 
 
+def _scorecard_payload(body: dict) -> tuple[dict, int]:
+    pack = str(body.get("pack") or "").strip()
+    if not pack:
+        return {"ok": False, "error": "pack required"}, 400
+    try:
+        from proofpack.scorecard import ScorecardError, build_rail_scorecard
+
+        card = build_rail_scorecard(
+            Path(pack),
+            content_path=Path(str(body["content"])) if body.get("content") else None,
+        )
+    except (ScorecardError, VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {
+        "ok": True,
+        "scorecard": card,
+        "note_en": "Hole map — not a score / not PASS.",
+        "note_ru": "Карта дыр — не балл / не PASS.",
+    }, 200
+
+
+def _require_payload(body: dict) -> tuple[dict, int]:
+    pack = str(body.get("pack") or "").strip()
+    policy = str(body.get("policy") or "").strip()
+    if not pack or not policy:
+        return {"ok": False, "error": "pack and policy required"}, 400
+    try:
+        from proofpack.policy_gate import PolicyGateError, evaluate_policy_gate
+
+        result = evaluate_policy_gate(
+            Path(pack),
+            Path(policy),
+            content_path=Path(str(body["content"])) if body.get("content") else None,
+        )
+    except (PolicyGateError, VerifyError, OSError, ValueError, FileNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {
+        "ok": bool(result.get("contract_met")),
+        "result": result,
+        "note_en": "Operator contract — contract_met != PASS.",
+        "note_ru": "Контракт оператора — contract_met != PASS.",
+    }, 200
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = f"ProofPackDashboard/{__version__}"
 
@@ -177,8 +221,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "bind": "127.0.0.1",
                     "presets": list_presets(),
-                    "honesty_ru": "sealed!=authentic. claims!=proof.",
-                    "honesty_en": "sealed!=authentic. claims!=proof.",
+                    "honesty_ru": "sealed!=authentic. claims!=proof. scorecard!=PASS.",
+                    "honesty_en": "sealed!=authentic. claims!=proof. scorecard!=PASS.",
+                    "apis": [
+                        "/api/health",
+                        "/api/hash",
+                        "/api/journal",
+                        "/api/seal",
+                        "/api/verify",
+                        "/api/share",
+                        "/api/scorecard",
+                        "/api/require",
+                    ],
                 }
             )
             self._send(status, body, ctype)
@@ -220,6 +274,16 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/share":
             result, code = _share_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
+            return
+        if parsed.path == "/api/scorecard":
+            result, code = _scorecard_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
+            return
+        if parsed.path == "/api/require":
+            result, code = _require_payload(body)
             status, payload, ctype = _json_bytes(result, code)
             self._send(status, payload, ctype)
             return

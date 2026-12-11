@@ -2,6 +2,14 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.9.1 — 2026-12-11
+
+- **Presentation-complete gate:** `docs/PRESENTATION.md`, `DEMO_SCRIPT.md`, `PROJECT_COMPLETE.md`.
+- Dashboard: `/api/scorecard`, `/api/require` + Scorecard button (UI v0.9.1).
+- Presenter decks (sister repo): `dup-proofpack-pitch-en` / `dup-proofpack-pitch-ru`.
+- Release Honesty on `v0.9.0` wheel verified locally (`gh attestation verify` exit 0).
+- Still ≠ soak / ≠ PASS / ≠ mainnet.
+
 ## 0.9.0 — 2026-12-11
 
 Discoverability: README hero + peer table, CITATION.cff, SECURITY.md, CONTRIBUTING.md,

@@ -65,7 +65,7 @@
   <div id="toast"></div>
   <header>
     <div>
-      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.3.0</span></h1>
+      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.9.1</span></h1>
       <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.</div>
       <div id="status" class="sub"></div>
     </div>
@@ -77,6 +77,7 @@
       <button type="button" class="primary" onclick="window.PP.seal(false)" data-i18n="btn_seal">Запечатать</button>
       <button type="button" onclick="window.PP.seal(true)" data-i18n="btn_preview">Превью</button>
       <button type="button" class="ok" onclick="window.PP.verify()" data-i18n="btn_verify">Проверить</button>
+      <button type="button" onclick="window.PP.scorecard()" data-i18n="btn_scorecard">Scorecard</button>
     </div>
   </header>
   <main>
@@ -128,6 +129,7 @@
         btn_seal: "Запечатать",
         btn_preview: "Превью",
         btn_verify: "Проверить",
+        btn_scorecard: "Scorecard",
         btn_hash: "Только хеш",
         btn_share: "Share card",
         btn_journal: "Обновить журнал",
@@ -141,11 +143,12 @@
         chk_zip: "ZIP",
         sec_log: "Сессия",
         sec_journal: "Журнал на диске",
-        ready: "Готово · v0.3.0",
+        ready: "Готово · v0.9.1",
         need_path: "Укажи путь к файлу",
         need_pack: "Укажи путь к пакету или файлу",
         sealing: "Seal…",
         verifying: "Verify…",
+        scorecarding: "Scorecard…",
         hashing: "Hash…",
         sharing: "Share…"
       },
@@ -156,6 +159,7 @@
         btn_seal: "Seal",
         btn_preview: "Preview",
         btn_verify: "Verify",
+        btn_scorecard: "Scorecard",
         btn_hash: "Hash only",
         btn_share: "Share card",
         btn_journal: "Refresh journal",
@@ -169,11 +173,12 @@
         chk_zip: "ZIP",
         sec_log: "Session",
         sec_journal: "On-disk journal",
-        ready: "Ready · v0.3.0",
+        ready: "Ready · v0.9.1",
         need_path: "Enter a file path",
         need_pack: "Enter a pack or file path",
         sealing: "Seal…",
         verifying: "Verify…",
+        scorecarding: "Scorecard…",
         hashing: "Hash…",
         sharing: "Share…"
       }
@@ -208,7 +213,7 @@
       document.getElementById("langRu").classList.toggle("active", lang === "ru");
       document.getElementById("langEn").classList.toggle("active", lang === "en");
       document.getElementById("status").textContent = t("ready");
-      document.title = "ProofPack — " + t("title_console") + " 0.3.0";
+      document.title = "ProofPack — " + t("title_console") + " 0.9.1";
     }
     function setLang(next) {
       lang = next === "en" ? "en" : "ru";
@@ -274,6 +279,32 @@
         log("FAIL " + e.message);
       });
     }
+    function scorecard() {
+      var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
+      if (!pack) { flash(t("need_pack"), true); return; }
+      flash(t("scorecarding"));
+      log("scorecard " + pack);
+      api("/api/scorecard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack: pack })
+      }).then(function (d) {
+        var sc = d.scorecard || {};
+        var counts = sc.rail_counts || {};
+        flash(
+          pick(d.note_ru, d.note_en) +
+            " · sat=" + (counts.satisfied || 0) +
+            " cont=" + (counts.contradicted || 0) +
+            " unav=" + (counts.unavailable || 0) +
+            " ras=" + (sc.residual_count || 0),
+          false
+        );
+        log(JSON.stringify(sc).slice(0, 1400));
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      });
+    }
     function hash() {
       var path = document.getElementById("path").value.trim();
       if (!path) { flash(t("need_path"), true); return; }
@@ -316,11 +347,14 @@
         document.getElementById("journal").textContent = "FAIL " + e.message;
       });
     }
-    window.PP = { seal: seal, verify: verify, hash: hash, share: share, refreshJournal: refreshJournal, setLang: setLang };
+    window.PP = {
+      seal: seal, verify: verify, scorecard: scorecard,
+      hash: hash, share: share, refreshJournal: refreshJournal, setLang: setLang
+    };
     document.getElementById("langRu").onclick = function () { setLang("ru"); };
     document.getElementById("langEn").onclick = function () { setLang("en"); };
     applyI18n();
-    log("UI v0.3.0 ready · lang=" + lang);
+    log("UI v0.9.1 ready · lang=" + lang + " · hole map != PASS");
     refreshJournal();
   })();
   </script>

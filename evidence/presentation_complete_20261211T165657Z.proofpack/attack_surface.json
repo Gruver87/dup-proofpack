@@ -1,0 +1,104 @@
+{
+  "schema": "proofpack.attack_surface.v1",
+  "residual_count": 12,
+  "still_attackable": [
+    {
+      "id": "no_signature_binding",
+      "severity": "identity",
+      "adversary_can": "swap content+manifest pair as long as hashes are recomputed together",
+      "because": "evidence_class=hash_only — no Ed25519 binding",
+      "mitigated_by": "--sign and/or --witness-key-dir"
+    },
+    {
+      "id": "no_witness_quorum_policy",
+      "severity": "identity",
+      "adversary_can": "present a pack without m-of-n independent key holders",
+      "because": "no signed_witness evidence_class (threshold policy is verify-time)",
+      "mitigated_by": "multiple --witness-key-dir + verify --witness-threshold N --witness-allowlist"
+    },
+    {
+      "id": "claims_are_self_assertions",
+      "severity": "structural",
+      "adversary_can": "assert arbitrary claim key=value without cryptographic binding to truth",
+      "because": "claims are sealed as text, not verified predicates",
+      "mitigated_by": null
+    },
+    {
+      "id": "clock_only_time_story",
+      "severity": "temporal",
+      "adversary_can": "backdate sealed_at on a fresh machine / wipe local registry",
+      "because": "no OpenTimestamps rail",
+      "mitigated_by": "--anchor-ots or --profile hybrid"
+    },
+    {
+      "id": "no_mesh_tip_observation",
+      "severity": "temporal",
+      "adversary_can": "seal without any DUP mesh context (pure offline story)",
+      "because": "dup_tip rail absent",
+      "mitigated_by": "--bind-dup-tip or --profile hybrid"
+    },
+    {
+      "id": "no_rfc3161_tsa_rail",
+      "severity": "temporal",
+      "adversary_can": "rely on a single time story (clock/OTS) without a TSA rail that fails differently",
+      "because": "no RFC 3161 receipt",
+      "mitigated_by": "--anchor-tsa / proofpack anchor-tsa (trusts TSA key — not OTS)"
+    },
+    {
+      "id": "rail_discord_no_local_registry_event___cross_machine_backdate",
+      "severity": "temporal",
+      "adversary_can": "exploit disagreement between time rails as ambiguity",
+      "because": "no local registry event — cross-machine backdate story open",
+      "mitigated_by": "reconcile clock vs OTS vs tip; prefer anchored + quorum"
+    },
+    {
+      "id": "rail_discord_sealed_at_is_local_clock_claim_with_no_ots_rail",
+      "severity": "temporal",
+      "adversary_can": "exploit disagreement between time rails as ambiguity",
+      "because": "sealed_at is local clock claim with no OTS rail",
+      "mitigated_by": "reconcile clock vs OTS vs tip; prefer anchored + quorum"
+    },
+    {
+      "id": "registry_absent",
+      "severity": "temporal",
+      "adversary_can": "tell a backdate story that never hits this machine's seal registry",
+      "because": "no registry_event_sha256",
+      "mitigated_by": "default journal/registry on seal (do not disable)"
+    },
+    {
+      "id": "journal_self_reported",
+      "severity": "operational",
+      "adversary_can": "omit or forge local journal events on a compromised host",
+      "because": "journal/registry live on the same operator machine",
+      "mitigated_by": "hybrid external receipts + offline verify of foreign packs"
+    },
+    {
+      "id": "no_l1_commit_submission",
+      "severity": "operational",
+      "adversary_can": "never submit commitment.bin to DUP L1 intake",
+      "because": "no dup_commit receipt",
+      "mitigated_by": "PROOFPACK_DUP_COMMIT_URL + --dup-commit (receipt!=finality)"
+    },
+    {
+      "id": "no_public_transparency_log",
+      "severity": "operational",
+      "adversary_can": "keep the seal invisible to public monitors (local-only story)",
+      "because": "no Rekor entry",
+      "mitigated_by": "--anchor-rekor (optional; dedicated ECDSA key; not Ed25519 seal key)"
+    }
+  ],
+  "rail_matrix": {
+    "local_clock": "present_as_claim",
+    "registry": "absent",
+    "ots": "unanchored",
+    "dup_tip": "absent",
+    "discord": [
+      "sealed_at is local clock claim with no OTS rail",
+      "no local registry event — cross-machine backdate story open"
+    ],
+    "profile": "local",
+    "hybrid_external_ok": null
+  },
+  "surface_sha256": "3a9d872ca422fd26519a302ff9b32a7b9777c1b7402302c5bb421a00401d435e",
+  "note": "Residual Attack Surface after integrity checks. Not a failure list — a fail-closed map of remaining lies an adversary can still tell. C2PA/OTS/Sigstore do not seal this; ProofPack does."
+}

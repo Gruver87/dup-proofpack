@@ -1,0 +1,32 @@
+{
+  "schema": "proofpack.self_evidence.presentation_complete.v1",
+  "at": "2026-12-11T16:56:48.567999+00:00",
+  "version": "0.9.1",
+  "pytest_passed": 94,
+  "release_honesty_v090_verify_rc": 0,
+  "docs": [
+    "PRESENTATION.md",
+    "DEMO_SCRIPT.md",
+    "PROJECT_COMPLETE.md"
+  ],
+  "presenter_decks": [
+    "dup-proofpack-pitch-en",
+    "dup-proofpack-pitch-ru"
+  ],
+  "proves": [
+    "presentation docs on disk",
+    "dashboard scorecard API",
+    "pytest 94 passed",
+    "Release Honesty verify exit recorded"
+  ],
+  "does_not_prove": [
+    "48h soak",
+    "mainnet",
+    "PASS",
+    "authorship",
+    "live FreeTSA success"
+  ],
+  "soak": "not_claimed",
+  "live_mesh": "unavailable_this_pack",
+  "note": "Presentation-complete evidence \u2014 not PASS theatre"
+}
