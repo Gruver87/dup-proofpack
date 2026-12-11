@@ -1,30 +1,30 @@
 # DUP ProofPack
 
 **Local fail-closed content seal** — SHA-256 + honest claims.  
-Not C2PA. Not “human-made”. Not authenticity theatre. No API keys.
+Not C2PA. Not “authentic” / “human-made”. No API keys. No cloud.
 
 [DUP Labs](https://github.com/Gruver87) · MIT · v0.1.0  
 Repo: https://github.com/Gruver87/dup-proofpack
 
-Roomba cleans disk junk. **ProofPack seals traces** (hashes + self-statements). Separate product.
+Roomba cleans disk junk. **ProofPack** records *what was on disk when you sealed it*.
 
-## Statuses (honest)
+## Status vocabulary (fail-closed)
 
 | Status | Meaning |
 |--------|---------|
-| `sealed` | Content hash recorded at seal time |
-| `incomplete` | Not enough useful data |
-| `refused` | Missing/unsafe path |
+| `sealed` | Content hash recorded at `sealed_at` |
+| `incomplete` | Pack missing required digest |
+| `refused` | Seal rejected (missing/unsafe path) |
 
-`claims[]` = user self-statements (`model=…`) — **claim**, not proof.  
-`verify ok` = hash matches — **not** authentic / human-made.
+Verify verdicts: `ok` | `mismatch` | `missing`.  
+`claims[]` / `steps[]` = **self-assertions**, not authorship proof.
 
 ## Простая установка (Windows)
 
 1. Double-click **`install.bat`**
 2. Desktop shortcut **ProofPack** → http://127.0.0.1:8799/
 
-Or:
+## Install (pip)
 
 ```bash
 pip install -e ".[dev]"
@@ -32,15 +32,14 @@ proofpack doctor
 proofpack-ui
 ```
 
-## Commands
+## CLI
 
 ```bash
-proofpack seal PATH --claim model=local --step "exported"
-proofpack seal PATH --dry-run --json
+proofpack seal PATH --claim model=local --step "rendered offline"
+proofpack seal PATH --dry-run
 proofpack verify PATH.proofpack
-proofpack show PATH.proofpack
-proofpack doctor
-proofpack dashboard   # 127.0.0.1:8799
+proofpack show PATH.proofpack --json
+proofpack dashboard   # :8799 localhost
 proofpack mcp         # dry-run / read tools only
 ```
 

@@ -1,4 +1,4 @@
-"""No-args entry → dashboard."""
+"""Default entry: open localhost dashboard."""
 
 from __future__ import annotations
 

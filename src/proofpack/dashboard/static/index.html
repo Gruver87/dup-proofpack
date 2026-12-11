@@ -3,205 +3,246 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ProofPack 0.1.0</title>
+  <title>ProofPack — console 0.1.0</title>
   <style>
     :root {
-      --bg: #10141a; --panel: #1a222c; --text: #e8eef4; --muted: #8b9bb0;
-      --accent: #3d9cf0; --ok: #3ecf8e; --warn: #f0b429; --danger: #f07178; --line: #2c3a4a;
+      --bg: #10151c; --panel: #1a222c; --panel2: #232d3a; --text: #e8eef4;
+      --muted: #8b9bb0; --accent: #3d9cf0; --ok: #3ecf8e; --warn: #f0b429;
+      --danger: #f07178; --line: #2c3a4a; --font: "Segoe UI", system-ui, sans-serif;
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text);
-      background: radial-gradient(900px 500px at 15% -10%, #1a3050 0%, var(--bg) 55%);
-      min-height: 100vh;
+      margin: 0; font-family: var(--font); color: var(--text); min-height: 100vh;
+      background: radial-gradient(1000px 500px at 10% -10%, #1a3050 0%, var(--bg) 55%);
     }
-    header, main { padding: 1.1rem 1.4rem; }
-    header { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-end; }
-    h1 { margin: 0; font-size: 1.35rem; }
+    header {
+      padding: 1.25rem 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem;
+      justify-content: space-between; align-items: flex-end;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
     .sub { color: var(--muted); margin-top: 0.25rem; font-size: 0.92rem; }
-    .actions { display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; }
+    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .lang-switch { display: inline-flex; gap: 4px; }
+    .lang-switch button.active { background: var(--accent); color: #041018; font-weight: 700; }
     button {
-      border: 0; border-radius: 8px; padding: 0.5rem 0.85rem; font: inherit; cursor: pointer;
-      background: #232d3a; color: var(--text);
+      border: 0; border-radius: 8px; padding: 0.55rem 0.9rem; font: inherit;
+      cursor: pointer; background: var(--panel2); color: var(--text);
     }
     button.primary { background: var(--accent); color: #041018; font-weight: 600; }
     button.ok { background: var(--ok); color: #062416; font-weight: 600; }
-    button.active { background: var(--accent); color: #041018; font-weight: 700; }
-    .panel {
-      background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-      padding: 1rem; margin-bottom: 1rem;
-    }
-    label { display: block; color: var(--muted); font-size: 0.8rem; margin-bottom: 0.35rem; }
-    input, textarea {
-      width: 100%; background: #0b1015; border: 1px solid var(--line); color: var(--text);
-      border-radius: 8px; padding: 0.55rem 0.7rem; font: inherit; margin-bottom: 0.75rem;
-    }
-    textarea { min-height: 70px; resize: vertical; }
+    main { padding: 0 1.5rem 2rem; display: grid; gap: 1rem; max-width: 920px; }
     .banner {
       background: #1e3a2f; border: 1px solid #2f6b52; color: #c8f0dc;
-      border-radius: 10px; padding: 0.7rem 1rem; margin-bottom: 1rem; line-height: 1.4;
+      border-radius: 10px; padding: 0.75rem 1rem; line-height: 1.45;
     }
     .banner.warn { background: #3a3218; border-color: #6b5a22; color: #f5e6b8; }
-    #log {
-      font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; white-space: pre-wrap;
-      max-height: 240px; overflow: auto; background: #0b1015; margin: 0; padding: 0.75rem;
-      color: #9fb2c7; border-radius: 8px;
+    .panel {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem;
     }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    label { display: block; color: var(--muted); font-size: 0.8rem; margin: 0.6rem 0 0.25rem; }
+    input, textarea {
+      width: 100%; border-radius: 8px; border: 1px solid var(--line);
+      background: #0b1015; color: var(--text); padding: 0.55rem 0.7rem; font: inherit;
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    #log {
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem;
+      white-space: pre-wrap; max-height: 240px; overflow: auto; background: #0b1015;
+      margin: 0; padding: 0.75rem; color: #9fb2c7; border-radius: 8px;
+    }
+    #toast {
+      position: fixed; right: 1rem; bottom: 1rem; background: #1a4a70; color: #fff;
+      padding: 0.7rem 1rem; border-radius: 10px; display: none; z-index: 99;
+      max-width: min(420px, 90vw);
+    }
+    #toast.on { display: block; }
   </style>
 </head>
 <body>
+  <div id="toast"></div>
   <header>
     <div>
-      <h1>ProofPack <span style="color:#8b9bb0;font-size:0.85rem">v0.1.0</span></h1>
-      <div class="sub" id="subtitle"></div>
+      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.1.0</span></h1>
+      <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.</div>
+      <div id="status" class="sub"></div>
     </div>
     <div class="actions">
-      <div class="lang-switch">
+      <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" id="langRu" data-lang="ru">RU</button>
         <button type="button" id="langEn" data-lang="en">EN</button>
       </div>
+      <button type="button" class="primary" onclick="window.PP.seal(false)" data-i18n="btn_seal">Запечатать</button>
+      <button type="button" onclick="window.PP.seal(true)" data-i18n="btn_preview">Превью</button>
+      <button type="button" class="ok" onclick="window.PP.verify()" data-i18n="btn_verify">Проверить</button>
     </div>
   </header>
   <main>
-    <div class="banner" id="banner"></div>
+    <div class="banner" id="banner" data-i18n="banner">sealed = хеш на момент времени. claims = самозаявления, не proof авторства.</div>
     <section class="panel">
-      <label id="lblPath"></label>
-      <input id="path" type="text" placeholder="C:\path\to\file.bin" />
-      <label id="lblClaims"></label>
-      <input id="claims" type="text" placeholder="model=local-whisper; tool=agent" />
-      <label id="lblSteps"></label>
-      <textarea id="steps" placeholder="rendered locally&#10;exported mp4"></textarea>
+      <label data-i18n="lbl_path">Путь к файлу</label>
+      <input id="path" type="text" placeholder="C:\path\to\file.mp4" />
+      <label data-i18n="lbl_pack">Пакет / manifest (для verify)</label>
+      <input id="pack" type="text" placeholder="C:\path\to\file.mp4.proofpack" />
+      <label data-i18n="lbl_claims">Claims (key=value, по одному в строке)</label>
+      <textarea id="claims" placeholder="model=local-whisper&#10;tool=dup-presenter"></textarea>
+      <label data-i18n="lbl_steps">Steps (по одному в строке)</label>
+      <textarea id="steps" placeholder="rendered locally&#10;no cloud upload"></textarea>
       <div class="row">
-        <button type="button" class="primary" id="btnHash"></button>
-        <button type="button" id="btnDry"></button>
-        <button type="button" class="ok" id="btnSeal"></button>
+        <button type="button" onclick="window.PP.hash()" data-i18n="btn_hash">Только хеш</button>
       </div>
     </section>
     <section class="panel">
-      <label id="lblPack"></label>
-      <input id="pack" type="text" placeholder="C:\path\to\file.bin.proofpack" />
-      <div class="row">
-        <button type="button" class="primary" id="btnVerify"></button>
-      </div>
-    </section>
-    <section class="panel">
-      <h2 id="logTitle" style="margin:0 0 0.5rem;font-size:1rem"></h2>
-      <pre id="log"></pre>
+      <div data-i18n="sec_log" style="margin-bottom:0.5rem;color:var(--muted)">Журнал</div>
+      <pre id="log">…</pre>
     </section>
   </main>
   <script>
   (function () {
+    "use strict";
     var I18N = {
       ru: {
-        subtitle: "Локальная печать хеша. sealed ≠ authentic. Без API-ключей.",
-        banner: "claims — самозаявления. ok при verify = совпал хеш, не «человек сделал».",
-        path: "Путь к файлу",
-        claims: "Claims (key=value через ;)",
-        steps: "Шаги (по строке)",
-        pack: "Папка .proofpack или manifest.json",
-        hash: "Хеш",
-        dry: "Превью seal",
-        seal: "Seal на диск",
-        verify: "Verify",
-        log: "Журнал"
+        title_console: "консоль",
+        subtitle: "Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.",
+        banner: "sealed = хеш на момент времени. claims = самозаявления, не proof авторства.",
+        btn_seal: "Запечатать",
+        btn_preview: "Превью",
+        btn_verify: "Проверить",
+        btn_hash: "Только хеш",
+        lbl_path: "Путь к файлу",
+        lbl_pack: "Пакет / manifest (для verify)",
+        lbl_claims: "Claims (key=value, по одному в строке)",
+        lbl_steps: "Steps (по одному в строке)",
+        sec_log: "Журнал",
+        ready: "Готово · v0.1.0",
+        need_path: "Укажи путь к файлу",
+        need_pack: "Укажи путь к пакету или файлу",
+        sealing: "Seal…",
+        verifying: "Verify…",
+        hashing: "Hash…"
       },
       en: {
-        subtitle: "Local content seal. sealed ≠ authentic. No API keys.",
-        banner: "claims are self-statements. verify ok = hash match, not 'human-made'.",
-        path: "File path",
-        claims: "Claims (key=value separated by ;)",
-        steps: "Steps (one per line)",
-        pack: ".proofpack folder or manifest.json",
-        hash: "Hash",
-        dry: "Preview seal",
-        seal: "Seal to disk",
-        verify: "Verify",
-        log: "Journal"
+        title_console: "console",
+        subtitle: "Local seal: SHA-256 + honest labels. Not “authentic” / not C2PA.",
+        banner: "sealed = hash at a point in time. claims = self-assertions, not authorship proof.",
+        btn_seal: "Seal",
+        btn_preview: "Preview",
+        btn_verify: "Verify",
+        btn_hash: "Hash only",
+        lbl_path: "File path",
+        lbl_pack: "Pack / manifest (for verify)",
+        lbl_claims: "Claims (key=value, one per line)",
+        lbl_steps: "Steps (one per line)",
+        sec_log: "Journal",
+        ready: "Ready · v0.1.0",
+        need_path: "Enter a file path",
+        need_pack: "Enter a pack or file path",
+        sealing: "Seal…",
+        verifying: "Verify…",
+        hashing: "Hash…"
       }
     };
     var lang = "ru";
-    try { var s = localStorage.getItem("proofpack_lang"); if (s === "en" || s === "ru") lang = s; } catch (e) {}
-    function t(k) { return (I18N[lang] || I18N.ru)[k] || k; }
-    function apply() {
-      document.documentElement.lang = lang;
-      document.getElementById("subtitle").textContent = t("subtitle");
-      document.getElementById("banner").textContent = t("banner");
-      document.getElementById("lblPath").textContent = t("path");
-      document.getElementById("lblClaims").textContent = t("claims");
-      document.getElementById("lblSteps").textContent = t("steps");
-      document.getElementById("lblPack").textContent = t("pack");
-      document.getElementById("btnHash").textContent = t("hash");
-      document.getElementById("btnDry").textContent = t("dry");
-      document.getElementById("btnSeal").textContent = t("seal");
-      document.getElementById("btnVerify").textContent = t("verify");
-      document.getElementById("logTitle").textContent = t("log");
-      document.getElementById("langRu").classList.toggle("active", lang === "ru");
-      document.getElementById("langEn").classList.toggle("active", lang === "en");
-    }
+    try {
+      var s = localStorage.getItem("proofpack_lang");
+      if (s === "en" || s === "ru") lang = s;
+    } catch (e) {}
+
+    function t(k) { return (I18N[lang] && I18N[lang][k]) || I18N.ru[k] || k; }
+    function pick(ru, en) { return lang === "en" ? (en || ru || "") : (ru || en || ""); }
+    function now() { return new Date().toLocaleTimeString(); }
     function log(msg) {
       var el = document.getElementById("log");
-      el.textContent = "[" + new Date().toLocaleTimeString() + "] " + msg + "\n" + el.textContent;
+      el.textContent = "[" + now() + "] " + msg + "\n" + el.textContent;
     }
     function flash(msg, warn) {
       var b = document.getElementById("banner");
       b.className = "banner" + (warn ? " warn" : "");
       b.textContent = msg;
+      var toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.className = "on";
+      setTimeout(function () { toast.className = ""; }, 2500);
     }
-    function api(path, body) {
-      return fetch(path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body || {})
-      }).then(function (r) {
-        return r.json().then(function (d) {
-          if (!r.ok) throw new Error((d && d.error) || ("HTTP " + r.status));
-          return d;
+    function applyI18n() {
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-i18n]").forEach(function (el) {
+        el.textContent = t(el.getAttribute("data-i18n"));
+      });
+      document.getElementById("langRu").classList.toggle("active", lang === "ru");
+      document.getElementById("langEn").classList.toggle("active", lang === "en");
+      document.getElementById("status").textContent = t("ready");
+      document.title = "ProofPack — " + t("title_console") + " 0.1.0";
+    }
+    function setLang(next) {
+      lang = next === "en" ? "en" : "ru";
+      try { localStorage.setItem("proofpack_lang", lang); } catch (e) {}
+      applyI18n();
+    }
+    function lines(id) {
+      return document.getElementById(id).value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    }
+    function api(path, opts) {
+      opts = opts || {};
+      return fetch(path, opts).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+          return data;
         });
       });
     }
-    function claims() {
-      return document.getElementById("claims").value.split(";").map(function (x) { return x.trim(); }).filter(Boolean);
-    }
-    function steps() {
-      return document.getElementById("steps").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
-    }
-    document.getElementById("langRu").onclick = function () { lang = "ru"; try { localStorage.setItem("proofpack_lang", lang); } catch (e) {} apply(); };
-    document.getElementById("langEn").onclick = function () { lang = "en"; try { localStorage.setItem("proofpack_lang", lang); } catch (e) {} apply(); };
-    document.getElementById("btnHash").onclick = function () {
+    function seal(dry) {
       var path = document.getElementById("path").value.trim();
-      api("/api/hash", { path: path }).then(function (d) {
-        flash("sha256 " + d.sha256);
+      if (!path) { flash(t("need_path"), true); return; }
+      flash(t("sealing"));
+      log("seal dry=" + dry + " " + path);
+      api("/api/seal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: path, dry_run: !!dry, claims: lines("claims"), steps: lines("steps") })
+      }).then(function (d) {
+        if (!dry && d.pack_dir) document.getElementById("pack").value = d.pack_dir;
+        flash(pick(d.note_ru, d.note_en) || d.status);
+        log(JSON.stringify(d).slice(0, 800));
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      });
+    }
+    function verify() {
+      var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
+      if (!pack) { flash(t("need_pack"), true); return; }
+      flash(t("verifying"));
+      log("verify " + pack);
+      api("/api/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack: pack })
+      }).then(function (d) {
+        flash(pick(d.note_ru, d.note_en) || d.verdict, !d.ok);
+        log(JSON.stringify(d).slice(0, 800));
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      });
+    }
+    function hash() {
+      var path = document.getElementById("path").value.trim();
+      if (!path) { flash(t("need_path"), true); return; }
+      flash(t("hashing"));
+      api("/api/hash?path=" + encodeURIComponent(path)).then(function (d) {
+        flash(d.sha256 + " · " + d.size_bytes + " B");
         log(JSON.stringify(d));
-        document.getElementById("pack").value = path + ".proofpack";
-      }).catch(function (e) { flash(e.message, true); log("FAIL " + e.message); });
-    };
-    document.getElementById("btnDry").onclick = function () {
-      api("/api/seal", { path: document.getElementById("path").value.trim(), dry_run: true, claims: claims(), steps: steps() })
-        .then(function (d) { flash(d.note_ru || d.note_en || "dry-run"); log(JSON.stringify(d.manifest)); })
-        .catch(function (e) { flash(e.message, true); log("FAIL " + e.message); });
-    };
-    document.getElementById("btnSeal").onclick = function () {
-      var path = document.getElementById("path").value.trim();
-      api("/api/seal", { path: path, dry_run: false, claims: claims(), steps: steps() })
-        .then(function (d) {
-          flash((lang === "en" ? d.note_en : d.note_ru) || "sealed");
-          log("SEAL " + d.pack_dir);
-          document.getElementById("pack").value = d.pack_dir;
-        })
-        .catch(function (e) { flash(e.message, true); log("FAIL " + e.message); });
-    };
-    document.getElementById("btnVerify").onclick = function () {
-      api("/api/verify", { pack: document.getElementById("pack").value.trim() })
-        .then(function (d) {
-          flash(d.verdict + " — " + d.message, !d.ok);
-          log(JSON.stringify(d));
-        })
-        .catch(function (e) { flash(e.message, true); log("FAIL " + e.message); });
-    };
-    apply();
-    log("UI ready");
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      });
+    }
+    window.PP = { seal: seal, verify: verify, hash: hash, setLang: setLang };
+    document.getElementById("langRu").onclick = function () { setLang("ru"); };
+    document.getElementById("langEn").onclick = function () { setLang("en"); };
+    applyI18n();
+    log("UI v0.1.0 ready · lang=" + lang);
   })();
   </script>
 </body>

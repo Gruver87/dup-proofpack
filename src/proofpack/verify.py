@@ -1,91 +1,104 @@
-"""Verify a ProofPack against the source file on disk."""
+"""Verify a ProofPack against current file bytes."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
+from proofpack import VERIFY_MISMATCH, VERIFY_MISSING, VERIFY_OK
 from proofpack.hashutil import sha256_file
 from proofpack.manifest import Manifest, load_manifest
+from proofpack.paths import find_pack_manifest
+
+
+class VerifyError(Exception):
+    pass
 
 
 @dataclass(frozen=True)
 class VerifyResult:
-    verdict: str  # ok | mismatch | missing | refused | incomplete
+    verdict: str
     manifest: Manifest
+    pack_manifest: Path
+    checked_path: Path | None
+    expected_sha256: str | None
     actual_sha256: str | None
-    message: str
+    note: str
 
     @property
     def ok(self) -> bool:
-        return self.verdict == "ok"
-
-
-def _find_manifest(pack: Path) -> Path:
-    if pack.is_file() and pack.name == "manifest.json":
-        return pack
-    if pack.is_dir():
-        cand = pack / "manifest.json"
-        if cand.is_file():
-            return cand
-    raise FileNotFoundError(f"manifest.json not found under {pack}")
+        return self.verdict == VERIFY_OK
 
 
 def verify_pack(
-    pack: Path,
+    pack_or_manifest: Path,
     *,
-    source: Path | None = None,
+    content_path: Path | None = None,
 ) -> VerifyResult:
-    pack = Path(pack)
-    man_path = _find_manifest(pack)
-    manifest = load_manifest(man_path)
+    try:
+        man_path = find_pack_manifest(pack_or_manifest)
+    except FileNotFoundError as exc:
+        raise VerifyError(str(exc)) from exc
 
-    if manifest.status == "refused":
-        return VerifyResult(
-            verdict="refused",
-            manifest=manifest,
-            actual_sha256=None,
-            message=manifest.refuse_reason or "manifest status=refused",
-        )
-    if not manifest.content_sha256:
-        return VerifyResult(
-            verdict="incomplete",
-            manifest=manifest,
-            actual_sha256=None,
-            message="manifest has no content_sha256",
-        )
+    try:
+        manifest = load_manifest(man_path)
+    except (OSError, ValueError, TypeError) as exc:
+        raise VerifyError(f"cannot load manifest: {exc}") from exc
 
-    src = Path(source) if source else (
-        Path(manifest.source_path) if manifest.source_path else None
-    )
-    if src is None or not src.is_file():
+    expected = manifest.content_sha256
+    if not expected:
         return VerifyResult(
-            verdict="missing",
+            verdict=VERIFY_MISSING,
             manifest=manifest,
+            pack_manifest=man_path,
+            checked_path=None,
+            expected_sha256=None,
             actual_sha256=None,
-            message=f"source file missing: {src}",
+            note="manifest has no content_sha256 (incomplete pack)",
         )
 
-    actual, size = sha256_file(src)
-    if actual != manifest.content_sha256:
+    target = content_path
+    if target is None and manifest.source_path:
+        target = Path(manifest.source_path)
+    if target is None:
+        # try embedded file named source_name inside pack dir
+        if manifest.source_name:
+            emb = man_path.parent / manifest.source_name
+            if emb.is_file():
+                target = emb
+
+    if target is None or not target.exists():
         return VerifyResult(
-            verdict="mismatch",
+            verdict=VERIFY_MISSING,
             manifest=manifest,
+            pack_manifest=man_path,
+            checked_path=target,
+            expected_sha256=expected,
+            actual_sha256=None,
+            note="source file missing — cannot re-hash (pack still records the sealed digest)",
+        )
+
+    try:
+        actual, _size = sha256_file(target)
+    except OSError as exc:
+        raise VerifyError(f"cannot read {target}: {exc}") from exc
+
+    if actual.lower() == expected.lower():
+        return VerifyResult(
+            verdict=VERIFY_OK,
+            manifest=manifest,
+            pack_manifest=man_path,
+            checked_path=target,
+            expected_sha256=expected,
             actual_sha256=actual,
-            message=(
-                f"hash mismatch: expected {manifest.content_sha256}, got {actual}"
-            ),
-        )
-    if manifest.size_bytes is not None and size != int(manifest.size_bytes):
-        return VerifyResult(
-            verdict="mismatch",
-            manifest=manifest,
-            actual_sha256=actual,
-            message=f"size mismatch: expected {manifest.size_bytes}, got {size}",
+            note="hash matches sealed digest (content unchanged since seal)",
         )
     return VerifyResult(
-        verdict="ok",
+        verdict=VERIFY_MISMATCH,
         manifest=manifest,
+        pack_manifest=man_path,
+        checked_path=target,
+        expected_sha256=expected,
         actual_sha256=actual,
-        message="hash matches sealed content (not authenticity / not human-made)",
+        note="hash mismatch — file changed or wrong path",
     )

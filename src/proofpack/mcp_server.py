@@ -10,9 +10,7 @@ from typing import Any
 from proofpack import __version__
 from proofpack.hashutil import sha256_file
 from proofpack.seal import SealError, seal_path
-from proofpack.verify import verify_pack
-
-PROTOCOL = "2024-11-05"
+from proofpack.verify import VerifyError, verify_pack
 
 TOOLS = [
     {
@@ -31,7 +29,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "pack": {"type": "string"},
-                "source": {"type": "string"},
+                "content": {"type": "string"},
             },
             "required": ["pack"],
         },
@@ -62,42 +60,45 @@ def _handle(name: str, arguments: dict) -> dict:
         if not path.is_file():
             return _ok_text({"ok": False, "error": f"not a file: {path}"})
         digest, size = sha256_file(path)
-        return _ok_text({"ok": True, "sha256": digest, "size_bytes": size, "path": str(path)})
+        return _ok_text({"ok": True, "path": str(path), "sha256": digest, "size_bytes": size})
 
     if name == "proofpack_verify":
         pack = Path(str(arguments.get("pack") or ""))
-        source = arguments.get("source")
+        content = arguments.get("content")
         try:
-            r = verify_pack(pack, source=Path(source) if source else None)
-        except (OSError, ValueError, FileNotFoundError) as exc:
+            result = verify_pack(
+                pack, content_path=Path(content) if content else None
+            )
+        except VerifyError as exc:
             return _ok_text({"ok": False, "error": str(exc)})
         return _ok_text(
             {
-                "ok": r.ok,
-                "verdict": r.verdict,
-                "message": r.message,
-                "actual_sha256": r.actual_sha256,
+                "ok": result.ok,
+                "verdict": result.verdict,
+                "note": result.note,
+                "expected_sha256": result.expected_sha256,
+                "actual_sha256": result.actual_sha256,
             }
         )
 
     if name == "proofpack_seal_dry_run":
         path = Path(str(arguments.get("path") or ""))
         try:
-            r = seal_path(
+            result = seal_path(
                 path,
                 claims=list(arguments.get("claims") or []),
                 steps=list(arguments.get("steps") or []),
                 dry_run=True,
             )
-        except (SealError, ValueError, OSError) as exc:
+        except SealError as exc:
             return _ok_text({"ok": False, "error": str(exc)})
         return _ok_text(
             {
                 "ok": True,
                 "dry_run_only": True,
-                "would_pack": str(r.pack_dir),
-                "manifest": r.manifest.to_dict(),
-                "note": "MCP never writes — use CLI/UI to seal",
+                "status": result.manifest.status,
+                "manifest": result.manifest.to_dict(),
+                "note": "MCP never writes — use CLI/dashboard to seal",
             }
         )
 
@@ -111,7 +112,9 @@ def _reply(msg_id: Any, result: dict) -> None:
 
 def _reply_error(msg_id: Any, code: int, message: str) -> None:
     sys.stdout.write(
-        json.dumps({"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}})
+        json.dumps(
+            {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+        )
         + "\n"
     )
     sys.stdout.flush()
@@ -132,13 +135,11 @@ def run_stdio() -> int:
             _reply(
                 msg_id,
                 {
-                    "protocolVersion": PROTOCOL,
+                    "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "dup-proofpack", "version": __version__},
                 },
             )
-        elif method == "notifications/initialized":
-            continue
         elif method == "tools/list":
             _reply(msg_id, {"tools": TOOLS})
         elif method == "tools/call":
@@ -146,9 +147,8 @@ def run_stdio() -> int:
             name = params.get("name")
             arguments = params.get("arguments") or {}
             _reply(msg_id, _handle(str(name), arguments if isinstance(arguments, dict) else {}))
-        elif method == "ping":
-            _reply(msg_id, {})
-        else:
-            if msg_id is not None:
-                _reply_error(msg_id, -32601, f"method not found: {method}")
+        elif method == "notifications/initialized":
+            continue
+        elif msg_id is not None:
+            _reply_error(msg_id, -32601, f"method not found: {method}")
     return 0

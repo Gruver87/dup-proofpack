@@ -8,12 +8,12 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from proofpack import __version__
 from proofpack.hashutil import sha256_file
 from proofpack.seal import SealError, seal_path
-from proofpack.verify import verify_pack
+from proofpack.verify import VerifyError, verify_pack
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -23,11 +23,97 @@ def _json_bytes(payload: Any, status: int = 200) -> tuple[int, bytes, str]:
     return status, body, "application/json; charset=utf-8"
 
 
+def _seal_payload(body: dict) -> tuple[dict, int]:
+    path = str(body.get("path") or "").strip()
+    dry_run = bool(body.get("dry_run", False))
+    claims = body.get("claims") or []
+    steps = body.get("steps") or []
+    if not path:
+        return {"ok": False, "error": "path required", "error_en": "path required"}, 400
+    if not isinstance(claims, list) or not isinstance(steps, list):
+        return {"ok": False, "error": "claims/steps must be lists"}, 400
+    out = body.get("out")
+    try:
+        result = seal_path(
+            Path(path),
+            out=Path(out) if out else None,
+            claims=[str(c) for c in claims],
+            steps=[str(s) for s in steps],
+            dry_run=dry_run,
+        )
+    except SealError as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "note_ru": "Отказ seal (fail-closed).",
+            "note_en": "Seal refused (fail-closed).",
+        }, 400
+    return {
+        "ok": True,
+        "dry_run": result.dry_run,
+        "status": result.manifest.status,
+        "pack_dir": str(result.pack_dir),
+        "manifest_path": str(result.manifest_path),
+        "manifest": result.manifest.to_dict(),
+        "note_ru": (
+            "Превью — диск не писали."
+            if result.dry_run
+            else "Запечатано. Это хеш на момент seal, не доказательство авторства."
+        ),
+        "note_en": (
+            "Preview — nothing written."
+            if result.dry_run
+            else "Sealed. Hash at seal time — not authorship proof."
+        ),
+    }, 200
+
+
+def _verify_payload(body: dict) -> tuple[dict, int]:
+    pack = str(body.get("pack") or "").strip()
+    content = body.get("content")
+    if not pack:
+        return {"ok": False, "error": "pack required"}, 400
+    try:
+        result = verify_pack(
+            Path(pack),
+            content_path=Path(str(content)) if content else None,
+        )
+    except VerifyError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {
+        "ok": result.ok,
+        "verdict": result.verdict,
+        "note": result.note,
+        "note_ru": {
+            "ok": "Хеш совпал — файл не менялся с момента seal.",
+            "mismatch": "Хеш не совпал — файл изменён или путь неверный.",
+            "missing": "Нечего пересчитать — нет файла или нет digest в манифесте.",
+        }.get(result.verdict, result.note),
+        "note_en": result.note,
+        "expected_sha256": result.expected_sha256,
+        "actual_sha256": result.actual_sha256,
+        "checked_path": str(result.checked_path) if result.checked_path else None,
+        "manifest_status": result.manifest.status,
+    }, 200
+
+
+def _hash_payload(path: str) -> tuple[dict, int]:
+    p = Path(path)
+    if not p.is_file():
+        return {"ok": False, "error": f"not a file: {path}"}, 400
+    try:
+        digest, size = sha256_file(p)
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {"ok": True, "path": str(p), "sha256": digest, "size_bytes": size}, 200
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = f"ProofPackDashboard/{__version__}"
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        __import__("sys").stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        sys_stderr = __import__("sys").stderr
+        sys_stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
     def _send(self, status: int, body: bytes, content_type: str) -> None:
         self.send_response(status)
@@ -48,106 +134,52 @@ class DashboardHandler(BaseHTTPRequestHandler):
         return data
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = parse_qs(parsed.query)
+
         if path in ("/", "/index.html"):
             self._send(200, (STATIC_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
             return
         if path == "/api/health":
-            st, body, ctype = _json_bytes(
+            status, body, ctype = _json_bytes(
                 {
                     "ok": True,
                     "version": __version__,
                     "bind": "127.0.0.1",
-                    "note_ru": "Только localhost. sealed ≠ authentic.",
-                    "note_en": "Localhost only. sealed ≠ authentic.",
+                    "honesty_ru": "sealed ≠ authentic. claims ≠ proof.",
+                    "honesty_en": "sealed ≠ authentic. claims ≠ proof.",
                 }
             )
-            self._send(st, body, ctype)
+            self._send(status, body, ctype)
             return
+        if path == "/api/hash":
+            p = (qs.get("path") or [""])[0]
+            result, code = _hash_payload(p)
+            status, body, ctype = _json_bytes(result, code)
+            self._send(status, body, ctype)
+            return
+
         self._send(404, b'{"ok":false,"error":"not found"}', "application/json")
 
     def do_POST(self) -> None:  # noqa: N802
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
         try:
             body = self._read_json()
         except (ValueError, json.JSONDecodeError) as exc:
-            st, payload, ctype = _json_bytes({"ok": False, "error": str(exc)}, 400)
-            self._send(st, payload, ctype)
+            status, payload, ctype = _json_bytes({"ok": False, "error": str(exc)}, 400)
+            self._send(status, payload, ctype)
             return
 
-        if path == "/api/hash":
-            p = Path(str(body.get("path") or ""))
-            if not p.is_file():
-                st, payload, ctype = _json_bytes({"ok": False, "error": f"not a file: {p}"}, 400)
-                self._send(st, payload, ctype)
-                return
-            digest, size = sha256_file(p)
-            st, payload, ctype = _json_bytes(
-                {"ok": True, "sha256": digest, "size_bytes": size, "path": str(p)}
-            )
-            self._send(st, payload, ctype)
+        if parsed.path == "/api/seal":
+            result, code = _seal_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
             return
-
-        if path == "/api/seal":
-            p = Path(str(body.get("path") or ""))
-            dry_run = bool(body.get("dry_run", False))
-            claims = body.get("claims") or []
-            steps = body.get("steps") or []
-            out = body.get("out")
-            if not isinstance(claims, list) or not isinstance(steps, list):
-                st, payload, ctype = _json_bytes(
-                    {"ok": False, "error": "claims/steps must be lists"}, 400
-                )
-                self._send(st, payload, ctype)
-                return
-            try:
-                result = seal_path(
-                    p,
-                    out=Path(out) if out else None,
-                    claims=[str(c) for c in claims],
-                    steps=[str(s) for s in steps],
-                    dry_run=dry_run,
-                )
-            except (SealError, ValueError, OSError) as exc:
-                st, payload, ctype = _json_bytes({"ok": False, "error": str(exc)}, 400)
-                self._send(st, payload, ctype)
-                return
-            st, payload, ctype = _json_bytes(
-                {
-                    "ok": True,
-                    "dry_run": dry_run,
-                    "pack_dir": str(result.pack_dir),
-                    "manifest": result.manifest.to_dict(),
-                    "note_ru": "Хеш зафиксирован. claims — самозаявления, не доказательство авторства.",
-                    "note_en": "Hash sealed. claims are self-statements, not authorship proof.",
-                }
-            )
-            self._send(st, payload, ctype)
-            return
-
-        if path == "/api/verify":
-            pack = Path(str(body.get("pack") or ""))
-            source = body.get("source")
-            try:
-                result = verify_pack(
-                    pack, source=Path(source) if source else None
-                )
-            except (OSError, ValueError, FileNotFoundError) as exc:
-                st, payload, ctype = _json_bytes({"ok": False, "error": str(exc)}, 400)
-                self._send(st, payload, ctype)
-                return
-            st, payload, ctype = _json_bytes(
-                {
-                    "ok": result.ok,
-                    "verdict": result.verdict,
-                    "message": result.message,
-                    "actual_sha256": result.actual_sha256,
-                    "manifest": result.manifest.to_dict(),
-                    "note_ru": "ok = хеш совпал. Это не authentic / не human-made.",
-                    "note_en": "ok = hash matches. Not authentic / not human-made.",
-                }
-            )
-            self._send(st, payload, ctype)
+        if parsed.path == "/api/verify":
+            result, code = _verify_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
             return
 
         self._send(404, b'{"ok":false,"error":"not found"}', "application/json")
@@ -169,7 +201,7 @@ def run_dashboard(
     print("Local only. Ctrl+C to stop.")
     print("=" * 64)
     if open_browser:
-        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -9,8 +9,9 @@ from pathlib import Path
 
 from proofpack import __version__
 from proofpack.manifest import load_manifest
+from proofpack.paths import find_pack_manifest
 from proofpack.seal import SealError, seal_path
-from proofpack.verify import verify_pack
+from proofpack.verify import VerifyError, verify_pack
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -18,38 +19,39 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="proofpack",
         description=(
             "DUP ProofPack — local content seal (SHA-256 + honest claims). "
-            "Not C2PA. Not human-made attestation. No API keys."
+            "Not C2PA. Not 'human-made'. No API keys."
         ),
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    seal_p = sub.add_parser("seal", help="Seal a file into a *.proofpack directory")
+    seal_p = sub.add_parser("seal", help="Seal a file into *.proofpack/manifest.json")
     seal_p.add_argument("path", type=Path)
     seal_p.add_argument("-o", "--out", type=Path, help="Output pack directory")
     seal_p.add_argument(
         "--claim",
         action="append",
         default=[],
+        dest="claims",
         metavar="KEY=VALUE",
-        help="Self-statement claim (repeatable); not proof",
+        help="Self-attestation claim (repeatable); not cryptographic proof",
     )
     seal_p.add_argument(
         "--step",
         action="append",
         default=[],
-        metavar="TEXT",
-        help="Process step note (repeatable)",
+        dest="steps",
+        help="Process note (repeatable)",
     )
     seal_p.add_argument("--dry-run", action="store_true")
     seal_p.add_argument("--json", action="store_true")
 
-    ver_p = sub.add_parser("verify", help="Re-hash source and compare to manifest")
-    ver_p.add_argument("pack", type=Path, help="Pack dir or manifest.json")
+    ver_p = sub.add_parser("verify", help="Re-hash and compare to sealed digest")
+    ver_p.add_argument("pack", type=Path, help="Pack dir, manifest.json, or source file")
     ver_p.add_argument(
-        "--source",
+        "--content",
         type=Path,
-        help="Override source path (default: from manifest)",
+        help="Override path to content file to hash",
     )
     ver_p.add_argument("--json", action="store_true")
 
@@ -57,18 +59,19 @@ def _build_parser() -> argparse.ArgumentParser:
     show_p.add_argument("pack", type=Path)
     show_p.add_argument("--json", action="store_true")
 
-    sub.add_parser("doctor", help="Self-check")
+    doc = sub.add_parser("doctor", help="Self-check")
+    doc.add_argument("--json", action="store_true")
 
     for name, help_text in (
-        ("dashboard", "Open localhost console (127.0.0.1:8799)"),
+        ("dashboard", "Open localhost console (RU/EN)"),
         ("console", "Alias for dashboard"),
     ):
-        d = sub.add_parser(name, help=help_text)
-        d.add_argument("--port", type=int, default=8799)
-        d.add_argument("--host", default="127.0.0.1")
-        d.add_argument("--no-open", action="store_true")
+        dash = sub.add_parser(name, help=help_text)
+        dash.add_argument("--port", type=int, default=8799)
+        dash.add_argument("--host", default="127.0.0.1")
+        dash.add_argument("--no-open", action="store_true")
 
-    sub.add_parser("mcp", help="MCP stdio (hash / verify / seal dry-run)")
+    sub.add_parser("mcp", help="MCP stdio (hash / verify / seal dry-run only)")
     return p
 
 
@@ -79,11 +82,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "doctor":
         payload = {
             "version": __version__,
+            "ok": True,
             "schema": "proofpack.manifest.v1",
-            "statuses": ["sealed", "incomplete", "refused"],
-            "note": "Local seal only. claims ≠ proof. No PASS/authentic labels.",
+            "honesty": (
+                "Statuses: sealed|incomplete|refused. "
+                "Never PASS/authentic/human-made without evidence."
+            ),
+            "note_ru": "Локальный seal. Без API-ключей. Claims ≠ proof.",
+            "note_en": "Local seal. No API keys. Claims are not proof.",
         }
-        print(json.dumps(payload, indent=2))
+        if args.json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"ProofPack {__version__} — doctor OK")
+            print(f"schema: {payload['schema']}")
+            print(payload["honesty"])
         return 0
 
     if args.cmd == "seal":
@@ -91,11 +104,11 @@ def main(argv: list[str] | None = None) -> int:
             result = seal_path(
                 args.path,
                 out=args.out,
-                claims=list(args.claim),
-                steps=list(args.step),
+                claims=list(args.claims),
+                steps=list(args.steps),
                 dry_run=bool(args.dry_run),
             )
-        except (SealError, ValueError, OSError) as exc:
+        except SealError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         if args.json:
@@ -103,8 +116,9 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(
                     {
                         "ok": True,
-                        "dry_run": bool(args.dry_run),
+                        "dry_run": result.dry_run,
                         "pack_dir": str(result.pack_dir),
+                        "manifest_path": str(result.manifest_path),
                         "manifest": result.manifest.to_dict(),
                     },
                     indent=2,
@@ -112,20 +126,22 @@ def main(argv: list[str] | None = None) -> int:
                 )
             )
         else:
-            flag = "DRY-RUN" if args.dry_run else "SEALED"
+            head = "DRY-RUN" if result.dry_run else "SEALED"
             print("=" * 64)
-            print(f"{flag} status={result.manifest.status}")
+            print(f"{head} status={result.manifest.status}")
             print(f"sha256: {result.manifest.content_sha256}")
-            print(f"size:   {result.manifest.size_bytes}")
+            print(f"size:   {result.manifest.size_bytes} bytes")
             print(f"pack:   {result.pack_dir}")
-            print("claims are self-statements, not authenticity proof.")
+            if not result.dry_run:
+                print(f"manifest: {result.manifest_path}")
+            print("claims are self-assertions — not authorship proof.")
             print("=" * 64)
         return 0
 
     if args.cmd == "verify":
         try:
-            result = verify_pack(args.pack, source=args.source)
-        except (OSError, ValueError, FileNotFoundError) as exc:
+            result = verify_pack(args.pack, content_path=args.content)
+        except VerifyError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         if args.json:
@@ -134,9 +150,13 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "verdict": result.verdict,
                         "ok": result.ok,
-                        "message": result.message,
+                        "expected_sha256": result.expected_sha256,
                         "actual_sha256": result.actual_sha256,
-                        "manifest": result.manifest.to_dict(),
+                        "checked_path": str(result.checked_path)
+                        if result.checked_path
+                        else None,
+                        "note": result.note,
+                        "manifest_status": result.manifest.status,
                     },
                     indent=2,
                     ensure_ascii=False,
@@ -144,20 +164,26 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             print("=" * 64)
-            print(f"VERIFY verdict={result.verdict}")
-            print(result.message)
+            print(f"VERIFY {result.verdict.upper()}")
+            print(result.note)
+            print(f"expected: {result.expected_sha256}")
+            print(f"actual:   {result.actual_sha256}")
+            if result.checked_path:
+                print(f"file:     {result.checked_path}")
             print("=" * 64)
         return 0 if result.ok else 1
 
     if args.cmd == "show":
-        pack = Path(args.pack)
-        man_path = pack if pack.name == "manifest.json" else pack / "manifest.json"
         try:
-            m = load_manifest(man_path)
-        except (OSError, ValueError) as exc:
+            man_path = find_pack_manifest(args.pack)
+            manifest = load_manifest(man_path)
+        except (OSError, ValueError, FileNotFoundError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
-        print(m.to_json() if True else "")
+        if args.json:
+            print(manifest.to_json(), end="")
+        else:
+            print(manifest.to_json(), end="")
         return 0
 
     if args.cmd in ("dashboard", "console"):

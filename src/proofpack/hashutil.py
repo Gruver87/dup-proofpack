@@ -11,7 +11,7 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def sha256_file(path: Path, *, chunk_size: int = 1024 * 1024) -> tuple[str, int]:
-    """Return (hex_digest, size_bytes)."""
+    """Return (hex digest, size_bytes). Raises OSError on IO failure."""
     h = hashlib.sha256()
     size = 0
     with path.open("rb") as f:
@@ -22,3 +22,8 @@ def sha256_file(path: Path, *, chunk_size: int = 1024 * 1024) -> tuple[str, int]
             h.update(chunk)
             size += len(chunk)
     return h.hexdigest(), size
+
+
+def sha256_text(text: str) -> tuple[str, int]:
+    raw = text.encode("utf-8")
+    return sha256_bytes(raw), len(raw)
