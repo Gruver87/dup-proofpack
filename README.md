@@ -4,7 +4,7 @@
 **Anti-backdate:** local seal registry (DUP tip-safety style) + optional OpenTimestamps + optional DUP `/status` tip bind.  
 Not C2PA. Not “authentic” / “human-made”. `sealed_at` is a **clock claim** only.
 
-[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.3  
+[DUP Labs](https://github.com/Gruver87) · MIT · v0.8.4  
 Repo: https://github.com/Gruver87/dup-proofpack
 
 ## Status & evidence (fail-closed)
@@ -18,7 +18,7 @@ Repo: https://github.com/Gruver87/dup-proofpack
 
 Every verify/share includes **`proves`**, **`does_not_prove`**, and hardcoded **`trust_assumptions`**.  
 **Residual Attack Surface (фишка):** after green integrity, verify still emits deterministic **`still_attackable[]`** + **`rail_matrix`**. Snapshot: `attack_surface.json` (verify always recomputes).  
-**Evidence triad:** each rail is `satisfied` | `contradicted` | `unavailable` (missing ≠ green).  
+**Evidence triad:** each rail is `satisfied` | `contradicted` | `unavailable` (missing != green).  
 **Registry inclusion:** Rekor-shaped Merkle proof in `registry_inclusion.json` (local log only).  
 **Witness quorum:** `verify --witness-threshold N --witness-allowlist KEYS`.  
 **in-toto export:** `export-intoto` → honesty predicate (not SLSA). Peer map: [`docs/PEERS.md`](docs/PEERS.md).  
@@ -70,6 +70,9 @@ proofpack registry --json
 pip install 'dup-proofpack[anchor]'        # OpenTimestamps
 # Live mesh e2e (observation only — not finality):
 #   .\scripts\e2e_dup_commit_mesh.ps1
+# Optional live FreeTSA + public Rekor (refuse is honest; not CI-required):
+#   .\scripts\smoke_optional_rails.ps1
+#   .\scripts\smoke_optional_rails.ps1 -RequireLive
 ```
 
 ## MCP

@@ -39,14 +39,32 @@ def test_stamp_tsa_mocked(tmp_path: Path, monkeypatch):
 
 
 def test_rekor_request_shape(tmp_path: Path):
+    from proofpack.anchor_rekor import (
+        DEFAULT_REKOR_URL,
+        build_hashedrekord_request_v1,
+        build_rekor_request,
+        rekor_api_version,
+        _load_keys,
+    )
+
     ensure_rekor_ecdsa_key(key_dir=tmp_path / "keys", force=True)
     digest = b"\x22" * 32
     sig, pub = _sign_digest(digest, key_dir=tmp_path / "keys")
-    body = build_hashedrekord_request(digest, sig, pub)
-    assert "hashedRekordRequestV002" in body
-    assert body["hashedRekordRequestV002"]["signature"]["verifier"]["keyDetails"] == (
+    body_v2 = build_hashedrekord_request(digest, sig, pub)
+    assert "hashedRekordRequestV002" in body_v2
+    assert body_v2["hashedRekordRequestV002"]["signature"]["verifier"]["keyDetails"] == (
         "PKIX_ECDSA_P256_SHA_256"
     )
+    _der, pub_pem, _ = _load_keys(tmp_path / "keys")
+    body_v1 = build_hashedrekord_request_v1(digest, sig, pub_pem)
+    assert body_v1["kind"] == "hashedrekord"
+    assert body_v1["apiVersion"] == "0.0.1"
+    assert rekor_api_version(DEFAULT_REKOR_URL) == "v1"
+    assert rekor_api_version("https://example/api/v2/log/entries") == "v2"
+    auto = build_rekor_request(
+        digest, sig, pub_der=pub, pub_pem=pub_pem, url=DEFAULT_REKOR_URL
+    )
+    assert auto["kind"] == "hashedrekord"
 
 
 def test_stamp_rekor_mocked(tmp_path: Path, monkeypatch):

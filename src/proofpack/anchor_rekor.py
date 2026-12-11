@@ -1,8 +1,10 @@
 """Optional public Rekor transparency rail — not required for local/hybrid.
 
-Rekor v2 hashedrekord expects ECDSA P-256. ProofPack local keys are Ed25519;
-this rail uses a *dedicated* ECDSA key under the ProofPack key dir so we do not
-pretend Ed25519 is accepted. Offline: store TransparencyLogEntry-shaped receipt.
+Public production Rekor (rekor.sigstore.dev) speaks **v1** hashedrekord.
+Rekor-tiles / v2 hosts speak **v2** (`hashedRekordRequestV002`) — select by URL path.
+
+ProofPack local seal keys are Ed25519; this rail uses a *dedicated* ECDSA P-256
+key so we do not pretend Ed25519 is accepted.
 
 Proves: digest+sig included in public log (when inclusion verifies).
 Does not prove: authorship, content truth, Sigstore identity / Fulcio.
@@ -23,7 +25,8 @@ from proofpack.sign import default_key_dir
 from proofpack.temporal import ExternalReceipt, TemporalState, load_temporal, save_temporal, utc_now
 
 REKOR_FILE = "rekor_entry.json"
-DEFAULT_REKOR_URL = "https://rekor.sigstore.dev/api/v2/log/entries"
+# Public Sigstore Rekor is still v1; v2 lives on rekor-tiles hosts.
+DEFAULT_REKOR_URL = "https://rekor.sigstore.dev/api/v1/log/entries"
 
 
 class RekorError(Exception):
@@ -34,9 +37,17 @@ def rekor_url() -> str:
     return (os.environ.get("PROOFPACK_REKOR_URL") or DEFAULT_REKOR_URL).rstrip("/")
 
 
-def _ecdsa_paths(key_dir: Path | None = None) -> tuple[Path, Path]:
+def rekor_api_version(url: str | None = None) -> str:
+    """Return 'v1' or 'v2' from endpoint path (fail-closed default: v1 for public)."""
+    endpoint = (url or rekor_url()).lower()
+    if "/api/v2/" in endpoint:
+        return "v2"
+    return "v1"
+
+
+def _ecdsa_paths(key_dir: Path | None = None) -> tuple[Path, Path, Path]:
     kd = key_dir or default_key_dir()
-    return kd / "rekor_ecdsa.pem", kd / "rekor_ecdsa.pub.der"
+    return kd / "rekor_ecdsa.pem", kd / "rekor_ecdsa.pub.der", kd / "rekor_ecdsa.pub.pem"
 
 
 def ensure_rekor_ecdsa_key(*, key_dir: Path | None = None, force: bool = False) -> dict[str, str]:
@@ -44,10 +55,10 @@ def ensure_rekor_ecdsa_key(*, key_dir: Path | None = None, force: bool = False) 
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
-    priv_path, pub_path = _ecdsa_paths(key_dir)
+    priv_path, pub_der_path, pub_pem_path = _ecdsa_paths(key_dir)
     priv_path.parent.mkdir(parents=True, exist_ok=True)
     if priv_path.is_file() and not force:
-        pub_der = pub_path.read_bytes() if pub_path.is_file() else b""
+        pub_der = pub_der_path.read_bytes() if pub_der_path.is_file() else b""
         return {
             "private_key_path": str(priv_path),
             "public_key_der_sha256": sha256_bytes(pub_der) if pub_der else "",
@@ -63,12 +74,17 @@ def ensure_rekor_ecdsa_key(*, key_dir: Path | None = None, force: bool = False) 
         serialization.Encoding.DER,
         serialization.PublicFormat.SubjectPublicKeyInfo,
     )
+    pub_pem = private.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
     priv_path.write_bytes(priv_pem)
     try:
         priv_path.chmod(0o600)
     except OSError:
         pass
-    pub_path.write_bytes(pub_der)
+    pub_der_path.write_bytes(pub_der)
+    pub_pem_path.write_bytes(pub_pem)
     return {
         "private_key_path": str(priv_path),
         "public_key_der_sha256": sha256_bytes(pub_der),
@@ -76,27 +92,72 @@ def ensure_rekor_ecdsa_key(*, key_dir: Path | None = None, force: bool = False) 
     }
 
 
-def _sign_digest(digest32: bytes, *, key_dir: Path | None = None) -> tuple[bytes, bytes]:
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import ec, utils
+def _load_keys(key_dir: Path | None = None) -> tuple[bytes, bytes, bytes]:
+    """Return (signature over digest requires separate call) — load pub der + pem + priv path side."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
 
-    priv_path, pub_path = _ecdsa_paths(key_dir)
+    priv_path, pub_der_path, pub_pem_path = _ecdsa_paths(key_dir)
     if not priv_path.is_file():
         ensure_rekor_ecdsa_key(key_dir=key_dir)
     private = serialization.load_pem_private_key(priv_path.read_bytes(), password=None)
     if not isinstance(private, ec.EllipticCurvePrivateKey):
         raise RekorError("refuse: rekor key is not ECDSA")
-    sig = private.sign(digest32, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
-    pub_der = pub_path.read_bytes()
+    pub_der = pub_der_path.read_bytes() if pub_der_path.is_file() else b""
     if not pub_der:
         pub_der = private.public_key().public_bytes(
             serialization.Encoding.DER,
             serialization.PublicFormat.SubjectPublicKeyInfo,
         )
+    pub_pem = pub_pem_path.read_bytes() if pub_pem_path.is_file() else b""
+    if not pub_pem:
+        pub_pem = private.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        pub_pem_path.write_bytes(pub_pem)
+    return pub_der, pub_pem, priv_path.read_bytes()
+
+
+def _sign_digest(digest32: bytes, *, key_dir: Path | None = None) -> tuple[bytes, bytes]:
+    """Sign digest; return (signature_der, public_key_der). Kept for tests/compat."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+    pub_der, _pub_pem, priv_pem = _load_keys(key_dir)
+    private = serialization.load_pem_private_key(priv_pem, password=None)
+    if not isinstance(private, ec.EllipticCurvePrivateKey):
+        raise RekorError("refuse: rekor key is not ECDSA")
+    sig = private.sign(digest32, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
     return sig, pub_der
 
 
-def build_hashedrekord_request(digest32: bytes, signature: bytes, pub_der: bytes) -> dict[str, Any]:
+def build_hashedrekord_request_v1(
+    digest32: bytes, signature: bytes, pub_pem: bytes
+) -> dict[str, Any]:
+    """Rekor v1 hashedrekord (public rekor.sigstore.dev)."""
+    return {
+        "kind": "hashedrekord",
+        "apiVersion": "0.0.1",
+        "spec": {
+            "signature": {
+                "content": base64.b64encode(signature).decode("ascii"),
+                "publicKey": {"content": base64.b64encode(pub_pem).decode("ascii")},
+            },
+            "data": {
+                "hash": {
+                    "algorithm": "sha256",
+                    "value": digest32.hex(),
+                }
+            },
+        },
+    }
+
+
+def build_hashedrekord_request(
+    digest32: bytes, signature: bytes, pub_der: bytes
+) -> dict[str, Any]:
+    """Rekor v2 hashedRekordRequestV002 (rekor-tiles hosts)."""
     return {
         "hashedRekordRequestV002": {
             "digest": base64.b64encode(digest32).decode("ascii"),
@@ -109,6 +170,19 @@ def build_hashedrekord_request(digest32: bytes, signature: bytes, pub_der: bytes
             },
         }
     }
+
+
+def build_rekor_request(
+    digest32: bytes,
+    signature: bytes,
+    *,
+    pub_der: bytes,
+    pub_pem: bytes,
+    url: str | None = None,
+) -> dict[str, Any]:
+    if rekor_api_version(url) == "v2":
+        return build_hashedrekord_request(digest32, signature, pub_der)
+    return build_hashedrekord_request_v1(digest32, signature, pub_pem)
 
 
 def submit_rekor(
@@ -139,6 +213,15 @@ def submit_rekor(
         raise RekorError(f"refuse: Rekor network error: {exc}") from exc
 
 
+def _extract_log_index(entry: dict[str, Any]) -> Any:
+    if "logIndex" in entry or "log_index" in entry:
+        return entry.get("logIndex", entry.get("log_index"))
+    for _k, v in entry.items():
+        if isinstance(v, dict) and ("logIndex" in v or "log_index" in v):
+            return v.get("logIndex", v.get("log_index"))
+    return None
+
+
 def stamp_pack_rekor(
     pack_dir: Path,
     *,
@@ -160,9 +243,12 @@ def stamp_pack_rekor(
         raise RekorError("refuse: commitment.bin must be 32 bytes")
 
     ensure_rekor_ecdsa_key(key_dir=key_dir)
-    sig, pub = _sign_digest(digest, key_dir=key_dir)
-    req_body = build_hashedrekord_request(digest, sig, pub)
+    pub_der, pub_pem, _priv = _load_keys(key_dir)
+    sig, _ = _sign_digest(digest, key_dir=key_dir)
     endpoint = url or rekor_url()
+    req_body = build_rekor_request(
+        digest, sig, pub_der=pub_der, pub_pem=pub_pem, url=endpoint
+    )
     try:
         entry = submit_rekor(req_body, url=endpoint, timeout=timeout)
     except RekorError:
@@ -181,25 +267,21 @@ def stamp_pack_rekor(
     (pack_dir / REKOR_FILE).write_text(
         json.dumps(entry, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    # Extract common fields if present (v1/v2 shapes vary)
-    log_index = None
-    if isinstance(entry, dict):
-        log_index = entry.get("logIndex") or entry.get("log_index")
-        for _k, v in entry.items():
-            if isinstance(v, dict) and "logIndex" in v:
-                log_index = v.get("logIndex")
-                break
+    log_index = _extract_log_index(entry) if isinstance(entry, dict) else None
+    api_ver = rekor_api_version(endpoint)
 
     temporal.rekor = {
         "status": "submitted",
         "url": endpoint,
+        "api": api_ver,
         "entry_file": REKOR_FILE,
         "log_index": log_index,
         "observed_at": utc_now(),
         "key_alg": "ECDSA_P256",
         "note": (
             "Public Rekor entry for commitment digest signed by dedicated ECDSA key. "
-            "Not Ed25519 seal key. Not Fulcio identity. Offline verify needs inclusion material in entry."
+            "Not Ed25519 seal key. Not Fulcio identity. "
+            f"api={api_ver}. Offline verify needs inclusion material in entry."
         ),
     }
     temporal.receipts.append(

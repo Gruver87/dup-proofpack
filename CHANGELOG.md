@@ -1,0 +1,46 @@
+# Changelog
+
+Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
+
+## 0.8.4 — 2026-12-11
+
+- Docs honesty: `docs/PEERS.md` TSA/Rekor rows match landed v0.8 rails (no "strategy only" drift).
+- Rekor: default public endpoint is **v1** (`rekor.sigstore.dev/api/v1/log/entries` + PEM). v2 body only when URL contains `/api/v2/` (rekor-tiles). Fixes live 404 against public Rekor.
+- Live smoke: `scripts/smoke_optional_rails.ps1` (FreeTSA + public Rekor). Network refuse is a valid outcome; `-RequireLive` for strict both-submitted.
+- Live evidence (2026-12-11): Rekor v1 `submitted` (log_index observed); FreeTSA returned HTTP 500 → honest `refused` / smoke `RESULT: PARTIAL` (not silent green).
+- README ASCII honesty markers (`!=` for Windows consoles).
+- `CHANGELOG.md` + GitHub Release packaging.
+
+## 0.8.3 — 2026-12-11
+
+- Windows cp1251: `UnicodeEncodeError` on verify JSON fixed (`_configure_stdio` + `_emit_json` ASCII fallback; remove U+2260 from evidence notes).
+- e2e: `PYTHONUTF8` / discard verify JSON safely.
+
+## 0.8.2 — 2026-12-11
+
+- Harden dup-commit readiness: live mesh e2e + RAS refresh.
+
+## 0.8.1 — 2026-12-11
+
+- Default dup-commit URL to mesh ProofPack intake (`http://127.0.0.1:18180/proofpack/commit`).
+
+## 0.8.0 — 2026-12-11
+
+- Optional deferred rails: RFC 3161 TSA, public Rekor (ECDSA P-256), DUP commit client.
+- L1 Experimental tip-bound observation intake (not consensus / not finality).
+
+## 0.7.x
+
+- Peer mechanics: registry inclusion, witness quorum, in-toto honesty export, evidence triad.
+
+## 0.6.x
+
+- Residual Attack Surface (`still_attackable[]` + `rail_matrix`) after green verify.
+
+## 0.5.x
+
+- Hybrid profile: OTS submit + DUP tip 2-of-3 fail-closed.
+
+## 0.1–0.4
+
+- Seal / verify / registry anti-backdate / OTS temporal / tip bind / MCP / dashboard.

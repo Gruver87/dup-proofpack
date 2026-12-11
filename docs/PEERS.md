@@ -5,10 +5,10 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 
 | Peer | What it is good at | What it does *not* prove | What ProofPack takes |
 |------|--------------------|---------------------------|----------------------|
-| **C2PA / CAWG** | Media manifests, claim-generator + optional identity assertion | Copyright, truth, “not AI”, legal attribution | Nothing of the identity theatre. We keep **claim ≠ proof** and RAS instead of identity badges |
-| **OpenTimestamps** | Trust-minimized “existed by Bitcoin time T” | Authorship, content truth, earliest existence | Already: `--anchor-ots`, hybrid require submit |
-| **RFC 3161 TSA** | Precise wall-clock from a named authority | Anything if TSA key/chain ages out or lies | **Strategy only for now:** dual rails that *fail differently* (OTS + tip + registry). Optional TSA later as third rail with honest trust_assumptions |
-| **Sigstore / Rekor** | Public transparency log + **offline inclusion proofs** | Delivery of attestation (missing evidence ≠ valid) | **Registry inclusion** (`registry_inclusion.json`) — local Merkle inclusion + checkpoint, Rekor-shaped, machine-local |
+| **C2PA / CAWG** | Media manifests, claim-generator + optional identity assertion | Copyright, truth, "not AI", legal attribution | Nothing of the identity theatre. We keep **claim != proof** and RAS instead of identity badges |
+| **OpenTimestamps** | Trust-minimized "existed by Bitcoin time T" | Authorship, content truth, earliest existence | Already: `--anchor-ots`, hybrid require submit |
+| **RFC 3161 TSA** | Precise wall-clock from a named authority | Anything if TSA key/chain ages out or lies | **Landed v0.8 (optional):** `anchor-tsa` / `--anchor-tsa` (default FreeTSA). Third rail that fails differently from OTS; trust = TSA key/chain. Never required for local/hybrid |
+| **Sigstore / Rekor** | Public transparency log + **offline inclusion proofs** | Delivery of attestation (missing evidence != valid) | **Local:** `registry_inclusion.json` (Rekor-shaped, machine-local). **Optional public:** `anchor-rekor` ECDSA P-256 → Rekor **v1** on `rekor.sigstore.dev` (v2 only if URL has `/api/v2/`). Full trusted-root offline inclusion still deferred |
 | **in-toto / SLSA** | Statement envelope + subject digest + predicate types; verify fail-closed | “Builder good” without policy roots of trust | **`export-intoto`** honesty predicate (not SLSA Build level) |
 | **Attestation verifiers** | Triad: satisfied / contradicted / **unavailable** | Collapsing missing into “ok when absent” | **`evidence_triad`** on every verify |
 | **Witness quorum nets** | m-of-n distinct Ed25519 keys over a digest | Byzantine consensus / anonymity | **`--witness-threshold` + `--witness-allowlist`** (Sybil-resistant count) |
