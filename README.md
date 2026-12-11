@@ -68,6 +68,7 @@ Author terms (RAS, triad, scorecard, …): [`docs/GLOSSARY.md`](docs/GLOSSARY.md
 | Lineage | `proofpack lineage` | walk `--prev` (local index) |
 | Release tool | `release-honesty` + tag `v*` | OIDC digest bind for wheel/sdist only |
 | Agents | MCP tools | see [`docs/MCP.md`](docs/MCP.md) |
+| Presenter sibling | optional seal after render | [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md) — **two MCPs**, no merge |
 
 Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 
@@ -88,6 +89,7 @@ Profiles: **`local`** (offline) · **`hybrid`** (OTS + DUP tip 2-of-3 or abort).
 |-----|--------|
 | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) | Plain terms for RAS / triad / rails |
 | [`docs/MCP.md`](docs/MCP.md) | Agent tools quick-ref |
+| [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md) | Optional seal after Presenter render (sibling) |
 | [`docs/PEERS.md`](docs/PEERS.md) | Us vs C2PA / Sigstore / SLSA / OTS |
 | [`docs/SCORECARD.md`](docs/SCORECARD.md) | Rail Scorecard — map of holes |
 | [`docs/POLICY_GATE.md`](docs/POLICY_GATE.md) | Operator Policy Gate |

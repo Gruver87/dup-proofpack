@@ -1,0 +1,13 @@
+{
+  "_comment": "Example Cursor MCP config — TWO servers, no merge. Copy entries into .cursor/mcp.json. Paths: adjust to your checkouts or use uvx/pip entrypoints.",
+  "mcpServers": {
+    "dup-presenter": {
+      "command": "uvx",
+      "args": ["dup-presenter"]
+    },
+    "dup-proofpack": {
+      "command": "uvx",
+      "args": ["--from", "dup-proofpack", "proofpack", "mcp"]
+    }
+  }
+}

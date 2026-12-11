@@ -32,3 +32,9 @@ This page is the **one-line** map for humans — do not strip the live schemas.
 Core MCP path uses only the `cryptography` dependency (plus stdlib). Optional
 OpenTimestamps stays behind `pip install 'dup-proofpack[anchor]'`. No PowerShell
 or batch scripts are required to run the server.
+
+## Sibling: DUP Presenter
+
+Run **alongside** Presenter MCP — do not merge. After a render, seal artifacts
+and show the hole map. See [`PRESENTER_BRIDGE.md`](PRESENTER_BRIDGE.md) and
+`examples/cursor-mcp.dup-labs.example.json`.

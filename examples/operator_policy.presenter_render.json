@@ -1,0 +1,5 @@
+{
+  "schema": "proofpack.operator_policy.v1",
+  "required_rails": ["bytes", "attack_surface"],
+  "note": "Lab contract for sealed Presenter render artifacts (MP4 / _qa.json / deck). Integrity + RAS emission only. Not Media QA PASS. Not authentic. Not soak."
+}

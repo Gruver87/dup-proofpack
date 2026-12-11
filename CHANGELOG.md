@@ -4,6 +4,11 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+- **Presenter sibling bridge (docs only + examples):** [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md),
+  dual Cursor MCP example, `examples/operator_policy.presenter_render.json`.
+  Two MCP servers — no merge; seal ≠ Media QA PASS. Optional Presenter script lives
+  in `dup-presenter` (`scripts/seal_render_with_proofpack.py`).
+
 ## 0.9.4 — 2026-12-11
 
 - **UX polish (fail-closed):** simpler README hero + 3-command start; glossary
