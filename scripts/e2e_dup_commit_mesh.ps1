@@ -5,6 +5,7 @@ param(
     [string]$CommitUrl = "http://127.0.0.1:18180/proofpack/commit",
     [string]$Python = "",
     [switch]$Enqueue,
+    [switch]$RequireFinalized,
     [string]$JwtSecretEnvFile = "C:\Users\vovun\Desktop\Absolute_Blockchain_Experimental\.env"
 )
 
@@ -90,13 +91,13 @@ if ($Enqueue) {
     if ($receipt.response.tx_ref_status -ne "mempool_pending") {
         throw "expected tx_ref_status=mempool_pending got $($receipt.response.tx_ref_status)"
     }
-    Write-Host "  tx_ref=$($receipt.response.tx_ref) enqueue=mempool_pending — waiting for confirmed_depth..."
+    Write-Host "  tx_ref=$($receipt.response.tx_ref) enqueue=mempool_pending — waiting for ladder (RequireFinalized=$RequireFinalized)..."
     $incStatus = "unavailable"
     $incHeight = $null
     $incConf = $null
     $incFinality = "not_claimed"
-    # Wait long enough for tip to advance past confirmations_required (default 3)
-    for ($i = 1; $i -le 24; $i++) {
+    $maxWait = if ($RequireFinalized) { 48 } else { 24 }
+    for ($i = 1; $i -le $maxWait; $i++) {
         Start-Sleep -Seconds 2
         & $Python -m proofpack dup-commit-upgrade $pack --json > (Join-Path $tmp "inc.json") 2> (Join-Path $tmp "inc_err.txt")
         $code = $LASTEXITCODE
@@ -115,11 +116,18 @@ if ($Enqueue) {
             if ($incFinality -and $incFinality -ne "not_claimed") {
                 throw "honesty breach: non-finalized status must have finality=not_claimed got $incFinality"
             }
-            if ($incStatus -eq "confirmed_depth") { break }
+            if (-not $RequireFinalized -and $incStatus -eq "confirmed_depth") { break }
         }
-        Write-Host "  wait $i/24 status=$incStatus conf=$incConf exit=$code"
+        Write-Host "  wait $i/$maxWait status=$incStatus conf=$incConf finality=$incFinality exit=$code"
     }
-    if ($incStatus -notin @("confirmed_depth", "finalized")) {
+    if ($RequireFinalized) {
+        if ($incStatus -ne "finalized") {
+            Write-Host "RESULT: FAIL" -ForegroundColor Red
+            Write-Host "  pack=$pack"
+            Write-Host "  tx_ref=$($receipt.response.tx_ref) status=$incStatus (required finalized)"
+            exit 1
+        }
+    } elseif ($incStatus -notin @("confirmed_depth", "finalized")) {
         Write-Host "RESULT: PARTIAL" -ForegroundColor Yellow
         Write-Host "  pack=$pack"
         Write-Host "  tx_ref=$($receipt.response.tx_ref) status=$incStatus conf=$incConf (need confirmed_depth)"

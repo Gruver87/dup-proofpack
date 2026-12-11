@@ -43,8 +43,10 @@ Optional L1 mempool path (Experimental, 2026-12): `enqueue_tx:true` + JWT + `fea
 Live inclusion lookup (2026-12): ladder `mempool_pending` → `included` → `confirmed_depth` → `finalized`.  
 `finalized` **only** when L1 `FinalityView.quorum_live` and height under finalized floor. Otherwise `finality: not_claimed`.
 
+Experimental mesh (2026-12-11): ADR 0007-D prevote QC live — e2e `-RequireFinalized` observed `finalized`/`quorum_live`. Still ≠ PASS / ≠ 48h soak / ≠ authorship.
+
 ## Still deferred (correct boundary)
 
 - Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
-- Mesh BFT Precommit QC arming on Experimental (Stage 2) so live `finalized` can appear
+- Distinct signed Precommit wire (beyond interim prevote-QC) on Experimental
 - Rewriting ProofPack core to Rust

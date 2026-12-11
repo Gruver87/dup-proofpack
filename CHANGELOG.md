@@ -2,6 +2,12 @@
 
 Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional rails ≠ local/hybrid requirement.
 
+## 0.8.8 — 2026-12-11
+
+- Live Experimental mesh evidence: e2e `-Enqueue -RequireFinalized` reaches `status=finalized` / `finality=quorum_live` (ADR 0007-D prevote QC).
+- PEERS honesty: Stage-2 mesh QC armed on Experimental; still ≠ PASS / ≠ soak / ≠ authorship.
+- No schema change from 0.8.7 ladder.
+
 ## 0.8.7 — 2026-12-11
 
 - Status ladder: `mempool_pending` → `included` → `confirmed_depth` → `finalized`.
