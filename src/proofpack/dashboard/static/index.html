@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ProofPack — console 0.1.0</title>
+  <title>ProofPack — console 0.2.0</title>
   <style>
     :root {
       --bg: #10151c; --panel: #1a222c; --panel2: #232d3a; --text: #e8eef4;
@@ -40,15 +40,17 @@
       background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem;
     }
     label { display: block; color: var(--muted); font-size: 0.8rem; margin: 0.6rem 0 0.25rem; }
-    input, textarea {
+    input, textarea, select {
       width: 100%; border-radius: 8px; border: 1px solid var(--line);
       background: #0b1015; color: var(--text); padding: 0.55rem 0.7rem; font: inherit;
     }
     textarea { min-height: 64px; resize: vertical; }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
-    #log {
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; align-items: center; }
+    .chk { display: inline-flex; gap: 0.4rem; align-items: center; color: var(--muted); font-size: 0.9rem; }
+    .chk input { width: auto; }
+    #log, #journal {
       font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem;
-      white-space: pre-wrap; max-height: 240px; overflow: auto; background: #0b1015;
+      white-space: pre-wrap; max-height: 220px; overflow: auto; background: #0b1015;
       margin: 0; padding: 0.75rem; color: #9fb2c7; border-radius: 8px;
     }
     #toast {
@@ -63,7 +65,7 @@
   <div id="toast"></div>
   <header>
     <div>
-      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.1.0</span></h1>
+      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.2.0</span></h1>
       <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.</div>
       <div id="status" class="sub"></div>
     </div>
@@ -78,23 +80,41 @@
     </div>
   </header>
   <main>
-    <div class="banner" id="banner" data-i18n="banner">sealed = хеш на момент времени. claims = самозаявления, не proof авторства.</div>
+    <div class="banner" id="banner" data-i18n="banner">sealed = хеш. claims = самозаявления. signature = только локальный ключ.</div>
     <section class="panel">
       <label data-i18n="lbl_path">Путь к файлу</label>
       <input id="path" type="text" placeholder="C:\path\to\file.mp4" />
-      <label data-i18n="lbl_pack">Пакет / manifest (для verify)</label>
+      <label data-i18n="lbl_pack">Пакет / manifest (для verify / share)</label>
       <input id="pack" type="text" placeholder="C:\path\to\file.mp4.proofpack" />
+      <label data-i18n="lbl_preset">Пресет claims</label>
+      <select id="preset">
+        <option value="">—</option>
+        <option value="agent">agent</option>
+        <option value="transcript">transcript</option>
+        <option value="local">local</option>
+      </select>
       <label data-i18n="lbl_claims">Claims (key=value, по одному в строке)</label>
-      <textarea id="claims" placeholder="model=local-whisper&#10;tool=dup-presenter"></textarea>
+      <textarea id="claims" placeholder="model=local-whisper&#10;tool=agent"></textarea>
       <label data-i18n="lbl_steps">Steps (по одному в строке)</label>
       <textarea id="steps" placeholder="rendered locally&#10;no cloud upload"></textarea>
       <div class="row">
+        <label class="chk"><input type="checkbox" id="embed" /> <span data-i18n="chk_embed">Embed копию</span></label>
+        <label class="chk"><input type="checkbox" id="sign" /> <span data-i18n="chk_sign">Подписать локально</span></label>
+        <label class="chk"><input type="checkbox" id="zip" /> <span data-i18n="chk_zip">ZIP</span></label>
+      </div>
+      <div class="row">
         <button type="button" onclick="window.PP.hash()" data-i18n="btn_hash">Только хеш</button>
+        <button type="button" onclick="window.PP.share()" data-i18n="btn_share">Share card</button>
+        <button type="button" onclick="window.PP.refreshJournal()" data-i18n="btn_journal">Обновить журнал</button>
       </div>
     </section>
     <section class="panel">
-      <div data-i18n="sec_log" style="margin-bottom:0.5rem;color:var(--muted)">Журнал</div>
+      <div data-i18n="sec_log" style="margin-bottom:0.5rem;color:var(--muted)">Сессия</div>
       <pre id="log">…</pre>
+    </section>
+    <section class="panel">
+      <div data-i18n="sec_journal" style="margin-bottom:0.5rem;color:var(--muted)">Журнал на диске</div>
+      <pre id="journal">…</pre>
     </section>
   </main>
   <script>
@@ -104,42 +124,58 @@
       ru: {
         title_console: "консоль",
         subtitle: "Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.",
-        banner: "sealed = хеш на момент времени. claims = самозаявления, не proof авторства.",
+        banner: "sealed = хеш. claims = самозаявления. local sign = только ключ на машине.",
         btn_seal: "Запечатать",
         btn_preview: "Превью",
         btn_verify: "Проверить",
         btn_hash: "Только хеш",
+        btn_share: "Share card",
+        btn_journal: "Обновить журнал",
         lbl_path: "Путь к файлу",
-        lbl_pack: "Пакет / manifest (для verify)",
+        lbl_pack: "Пакет / manifest (для verify / share)",
+        lbl_preset: "Пресет claims",
         lbl_claims: "Claims (key=value, по одному в строке)",
         lbl_steps: "Steps (по одному в строке)",
-        sec_log: "Журнал",
-        ready: "Готово · v0.1.0",
+        chk_embed: "Embed копию",
+        chk_sign: "Подписать локально",
+        chk_zip: "ZIP",
+        sec_log: "Сессия",
+        sec_journal: "Журнал на диске",
+        ready: "Готово · v0.2.0",
         need_path: "Укажи путь к файлу",
         need_pack: "Укажи путь к пакету или файлу",
         sealing: "Seal…",
         verifying: "Verify…",
-        hashing: "Hash…"
+        hashing: "Hash…",
+        sharing: "Share…"
       },
       en: {
         title_console: "console",
         subtitle: "Local seal: SHA-256 + honest labels. Not “authentic” / not C2PA.",
-        banner: "sealed = hash at a point in time. claims = self-assertions, not authorship proof.",
+        banner: "sealed = hash. claims = self-assertions. local sign = machine key only.",
         btn_seal: "Seal",
         btn_preview: "Preview",
         btn_verify: "Verify",
         btn_hash: "Hash only",
+        btn_share: "Share card",
+        btn_journal: "Refresh journal",
         lbl_path: "File path",
-        lbl_pack: "Pack / manifest (for verify)",
+        lbl_pack: "Pack / manifest (for verify / share)",
+        lbl_preset: "Claims preset",
         lbl_claims: "Claims (key=value, one per line)",
         lbl_steps: "Steps (one per line)",
-        sec_log: "Journal",
-        ready: "Ready · v0.1.0",
+        chk_embed: "Embed copy",
+        chk_sign: "Sign locally",
+        chk_zip: "ZIP",
+        sec_log: "Session",
+        sec_journal: "On-disk journal",
+        ready: "Ready · v0.2.0",
         need_path: "Enter a file path",
         need_pack: "Enter a pack or file path",
         sealing: "Seal…",
         verifying: "Verify…",
-        hashing: "Hash…"
+        hashing: "Hash…",
+        sharing: "Share…"
       }
     };
     var lang = "ru";
@@ -172,7 +208,7 @@
       document.getElementById("langRu").classList.toggle("active", lang === "ru");
       document.getElementById("langEn").classList.toggle("active", lang === "en");
       document.getElementById("status").textContent = t("ready");
-      document.title = "ProofPack — " + t("title_console") + " 0.1.0";
+      document.title = "ProofPack — " + t("title_console") + " 0.2.0";
     }
     function setLang(next) {
       lang = next === "en" ? "en" : "ru";
@@ -195,15 +231,26 @@
       var path = document.getElementById("path").value.trim();
       if (!path) { flash(t("need_path"), true); return; }
       flash(t("sealing"));
+      var preset = document.getElementById("preset").value;
       log("seal dry=" + dry + " " + path);
       api("/api/seal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ path: path, dry_run: !!dry, claims: lines("claims"), steps: lines("steps") })
+        body: JSON.stringify({
+          path: path,
+          dry_run: !!dry,
+          claims: lines("claims"),
+          steps: lines("steps"),
+          preset: preset || null,
+          embed: document.getElementById("embed").checked,
+          sign: document.getElementById("sign").checked,
+          zip: document.getElementById("zip").checked
+        })
       }).then(function (d) {
         if (!dry && d.pack_dir) document.getElementById("pack").value = d.pack_dir;
         flash(pick(d.note_ru, d.note_en) || d.status);
-        log(JSON.stringify(d).slice(0, 800));
+        log(JSON.stringify(d).slice(0, 900));
+        refreshJournal();
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
@@ -220,7 +267,8 @@
         body: JSON.stringify({ pack: pack })
       }).then(function (d) {
         flash(pick(d.note_ru, d.note_en) || d.verdict, !d.ok);
-        log(JSON.stringify(d).slice(0, 800));
+        log(JSON.stringify(d).slice(0, 900));
+        refreshJournal();
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
@@ -238,11 +286,42 @@
         log("FAIL " + e.message);
       });
     }
-    window.PP = { seal: seal, verify: verify, hash: hash, setLang: setLang };
+    function share() {
+      var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
+      if (!pack) { flash(t("need_pack"), true); return; }
+      flash(t("sharing"));
+      api("/api/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pack: pack })
+      }).then(function (d) {
+        flash(pick("Карточка готова (см. журнал сессии)", "Share card ready (see session log)"));
+        log(d.markdown ? d.markdown.slice(0, 1200) : JSON.stringify(d).slice(0, 900));
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      });
+    }
+    function refreshJournal() {
+      api("/api/journal?limit=40").then(function (d) {
+        var el = document.getElementById("journal");
+        if (!d.events || !d.events.length) {
+          el.textContent = "(empty)";
+          return;
+        }
+        el.textContent = d.events.slice().reverse().map(function (e) {
+          return (e.at || "") + "  " + (e.action || "") + "  " + (e.verdict || e.status || "") + "  " + (e.pack_dir || e.pack || "");
+        }).join("\n");
+      }).catch(function (e) {
+        document.getElementById("journal").textContent = "FAIL " + e.message;
+      });
+    }
+    window.PP = { seal: seal, verify: verify, hash: hash, share: share, refreshJournal: refreshJournal, setLang: setLang };
     document.getElementById("langRu").onclick = function () { setLang("ru"); };
     document.getElementById("langEn").onclick = function () { setLang("en"); };
     applyI18n();
-    log("UI v0.1.0 ready · lang=" + lang);
+    log("UI v0.2.0 ready · lang=" + lang);
+    refreshJournal();
   })();
   </script>
 </body>

@@ -1,4 +1,4 @@
-"""MCP stdio — hash / verify / seal dry-run only (never writes)."""
+"""MCP stdio — hash / verify / seal dry-run; seal write only with confirm_write=true."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 
 from proofpack import __version__
 from proofpack.hashutil import sha256_file
+from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, seal_path
 from proofpack.verify import VerifyError, verify_pack
 
@@ -24,7 +25,7 @@ TOOLS = [
     },
     {
         "name": "proofpack_verify",
-        "description": "Verify a ProofPack against its source file. Read-only.",
+        "description": "Verify a ProofPack; returns honesty ladder (proves / does_not_prove).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -43,8 +44,28 @@ TOOLS = [
                 "path": {"type": "string"},
                 "claims": {"type": "array", "items": {"type": "string"}},
                 "steps": {"type": "array", "items": {"type": "string"}},
+                "preset": {"type": "string"},
             },
             "required": ["path"],
+        },
+    },
+    {
+        "name": "proofpack_seal",
+        "description": (
+            "Seal a file to disk. Requires confirm_write=true. "
+            "Without confirm this tool refuses (fail-closed)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "confirm_write": {"type": "boolean"},
+                "claims": {"type": "array", "items": {"type": "string"}},
+                "steps": {"type": "array", "items": {"type": "string"}},
+                "preset": {"type": "string"},
+                "embed": {"type": "boolean"},
+            },
+            "required": ["path", "confirm_write"],
         },
     },
 ]
@@ -71,11 +92,12 @@ def _handle(name: str, arguments: dict) -> dict:
             )
         except VerifyError as exc:
             return _ok_text({"ok": False, "error": str(exc)})
+        report = build_honesty_report(result)
         return _ok_text(
             {
-                "ok": result.ok,
+                "ok": integrity_ok(report),
                 "verdict": result.verdict,
-                "note": result.note,
+                "report": report.to_dict(),
                 "expected_sha256": result.expected_sha256,
                 "actual_sha256": result.actual_sha256,
             }
@@ -89,6 +111,8 @@ def _handle(name: str, arguments: dict) -> dict:
                 claims=list(arguments.get("claims") or []),
                 steps=list(arguments.get("steps") or []),
                 dry_run=True,
+                preset=str(arguments["preset"]) if arguments.get("preset") else None,
+                journal=False,
             )
         except SealError as exc:
             return _ok_text({"ok": False, "error": str(exc)})
@@ -98,7 +122,37 @@ def _handle(name: str, arguments: dict) -> dict:
                 "dry_run_only": True,
                 "status": result.manifest.status,
                 "manifest": result.manifest.to_dict(),
-                "note": "MCP never writes — use CLI/dashboard to seal",
+                "note": "MCP dry-run never writes — use proofpack_seal with confirm_write=true",
+            }
+        )
+
+    if name == "proofpack_seal":
+        if arguments.get("confirm_write") is not True:
+            return _ok_text(
+                {
+                    "ok": False,
+                    "error": "refuse: confirm_write=true required to write a seal",
+                }
+            )
+        path = Path(str(arguments.get("path") or ""))
+        try:
+            result = seal_path(
+                path,
+                claims=list(arguments.get("claims") or []),
+                steps=list(arguments.get("steps") or []),
+                dry_run=False,
+                embed=bool(arguments.get("embed", False)),
+                preset=str(arguments["preset"]) if arguments.get("preset") else None,
+            )
+        except SealError as exc:
+            return _ok_text({"ok": False, "error": str(exc)})
+        return _ok_text(
+            {
+                "ok": True,
+                "status": result.manifest.status,
+                "pack_dir": str(result.pack_dir),
+                "manifest": result.manifest.to_dict(),
+                "note": "Sealed on disk. Claims are not authorship proof.",
             }
         )
 

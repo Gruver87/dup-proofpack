@@ -12,7 +12,11 @@ from urllib.parse import parse_qs, urlparse
 
 from proofpack import __version__
 from proofpack.hashutil import sha256_file
+from proofpack.journal import read_events
+from proofpack.presets import list_presets
+from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, seal_path
+from proofpack.share import build_share_payload, share_markdown
 from proofpack.verify import VerifyError, verify_pack
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -40,6 +44,10 @@ def _seal_payload(body: dict) -> tuple[dict, int]:
             claims=[str(c) for c in claims],
             steps=[str(s) for s in steps],
             dry_run=dry_run,
+            embed=bool(body.get("embed", False)),
+            sign=bool(body.get("sign", False)),
+            make_zip=bool(body.get("zip", False)),
+            preset=str(body["preset"]) if body.get("preset") else None,
         )
     except SealError as exc:
         return {
@@ -54,6 +62,7 @@ def _seal_payload(body: dict) -> tuple[dict, int]:
         "status": result.manifest.status,
         "pack_dir": str(result.pack_dir),
         "manifest_path": str(result.manifest_path),
+        "zip_path": str(result.zip_path) if result.zip_path else None,
         "manifest": result.manifest.to_dict(),
         "note_ru": (
             "Превью — диск не писали."
@@ -80,10 +89,12 @@ def _verify_payload(body: dict) -> tuple[dict, int]:
         )
     except VerifyError as exc:
         return {"ok": False, "error": str(exc)}, 400
+    report = build_honesty_report(result)
     return {
-        "ok": result.ok,
+        "ok": integrity_ok(report),
         "verdict": result.verdict,
-        "note": result.note,
+        "report": report.to_dict(),
+        "note": report.note,
         "note_ru": {
             "ok": "Хеш совпал — файл не менялся с момента seal.",
             "mismatch": "Хеш не совпал — файл изменён или путь неверный.",
@@ -106,6 +117,24 @@ def _hash_payload(path: str) -> tuple[dict, int]:
     except OSError as exc:
         return {"ok": False, "error": str(exc)}, 400
     return {"ok": True, "path": str(p), "sha256": digest, "size_bytes": size}, 200
+
+
+def _share_payload(body: dict) -> tuple[dict, int]:
+    pack = str(body.get("pack") or "").strip()
+    if not pack:
+        return {"ok": False, "error": "pack required"}, 400
+    try:
+        payload = build_share_payload(
+            Path(pack),
+            content_path=Path(str(body["content"])) if body.get("content") else None,
+        )
+    except (OSError, ValueError, FileNotFoundError) as exc:
+        return {"ok": False, "error": str(exc)}, 400
+    return {
+        "ok": True,
+        "payload": payload,
+        "markdown": share_markdown(payload),
+    }, 200
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -147,6 +176,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "version": __version__,
                     "bind": "127.0.0.1",
+                    "presets": list_presets(),
                     "honesty_ru": "sealed ≠ authentic. claims ≠ proof.",
                     "honesty_en": "sealed ≠ authentic. claims ≠ proof.",
                 }
@@ -157,6 +187,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
             p = (qs.get("path") or [""])[0]
             result, code = _hash_payload(p)
             status, body, ctype = _json_bytes(result, code)
+            self._send(status, body, ctype)
+            return
+        if path == "/api/journal":
+            limit = int((qs.get("limit") or ["50"])[0] or 50)
+            status, body, ctype = _json_bytes(
+                {"ok": True, "events": read_events(limit=max(1, min(limit, 200)))}
+            )
             self._send(status, body, ctype)
             return
 
@@ -178,6 +215,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/verify":
             result, code = _verify_payload(body)
+            status, payload, ctype = _json_bytes(result, code)
+            self._send(status, payload, ctype)
+            return
+        if parsed.path == "/api/share":
+            result, code = _share_payload(body)
             status, payload, ctype = _json_bytes(result, code)
             self._send(status, payload, ctype)
             return

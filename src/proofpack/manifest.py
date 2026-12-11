@@ -9,8 +9,17 @@ from pathlib import Path
 from typing import Any
 
 from proofpack import STATUS_INCOMPLETE, STATUS_REFUSED, STATUS_SEALED, __version__
+from proofpack.hashutil import sha256_bytes
 
 SCHEMA = "proofpack.manifest.v1"
+
+HONEST_NOTES = (
+    "sealed = content hash recorded at sealed_at. "
+    "claims/steps are self-assertions, not proof of authorship or non-AI origin. "
+    "manifest_sha256 covers the canonical manifest body (excludes itself + signature). "
+    "Local signature (if any) proves only that a local key signed the pack — "
+    "never PASS/authentic/human-made."
+)
 
 
 @dataclass
@@ -31,6 +40,28 @@ class Step:
 
 
 @dataclass
+class FileEntry:
+    """One sealed file inside a multi-file / batch pack."""
+
+    name: str
+    sha256: str
+    size_bytes: int
+
+
+@dataclass
+class SignatureBlock:
+    """Optional local signature over canonical manifest bytes."""
+
+    alg: str
+    public_key_hex: str
+    signature_hex: str
+    note: str = (
+        "Local key signature of canonical manifest bytes. "
+        "Proves key possession only — not authorship, not authentic, not human-made."
+    )
+
+
+@dataclass
 class Manifest:
     schema: str = SCHEMA
     tool_version: str = __version__
@@ -42,14 +73,14 @@ class Manifest:
     sealed_at: str | None = None
     claims: list[Claim] = field(default_factory=list)
     steps: list[Step] = field(default_factory=list)
-    notes: str = (
-        "sealed = content hash recorded at sealed_at. "
-        "claims/steps are self-assertions, not proof of authorship or non-AI origin. "
-        "Never treat this pack as PASS/authentic/human-made."
-    )
+    embedded: bool = False
+    files: list[FileEntry] = field(default_factory=list)
+    manifest_sha256: str | None = None
+    signature: SignatureBlock | None = None
+    notes: str = HONEST_NOTES
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "schema": self.schema,
             "tool_version": self.tool_version,
             "status": self.status,
@@ -60,8 +91,16 @@ class Manifest:
             "sealed_at": self.sealed_at,
             "claims": [asdict(c) for c in self.claims],
             "steps": [asdict(s) for s in self.steps],
+            "embedded": self.embedded,
+            "files": [asdict(f) for f in self.files],
+            "manifest_sha256": self.manifest_sha256,
             "notes": self.notes,
         }
+        if self.signature is not None:
+            d["signature"] = asdict(self.signature)
+        else:
+            d["signature"] = None
+        return d
 
     def to_json(self, *, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False, indent=indent) + "\n"
@@ -82,6 +121,24 @@ class Manifest:
             for s in (data.get("steps") or [])
             if isinstance(s, dict)
         ]
+        files = [
+            FileEntry(
+                name=str(f.get("name") or ""),
+                sha256=str(f.get("sha256") or ""),
+                size_bytes=int(f.get("size_bytes") or 0),
+            )
+            for f in (data.get("files") or [])
+            if isinstance(f, dict)
+        ]
+        sig_raw = data.get("signature")
+        signature = None
+        if isinstance(sig_raw, dict) and sig_raw.get("signature_hex"):
+            signature = SignatureBlock(
+                alg=str(sig_raw.get("alg") or "ed25519"),
+                public_key_hex=str(sig_raw.get("public_key_hex") or ""),
+                signature_hex=str(sig_raw.get("signature_hex") or ""),
+                note=str(sig_raw.get("note") or SignatureBlock.__dataclass_fields__["note"].default),
+            )
         return cls(
             schema=str(data.get("schema") or SCHEMA),
             tool_version=str(data.get("tool_version") or ""),
@@ -93,12 +150,36 @@ class Manifest:
             sealed_at=data.get("sealed_at"),
             claims=claims,
             steps=steps,
-            notes=str(data.get("notes") or ""),
+            embedded=bool(data.get("embedded", False)),
+            files=files,
+            manifest_sha256=data.get("manifest_sha256"),
+            signature=signature,
+            notes=str(data.get("notes") or HONEST_NOTES),
         )
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def canonical_bytes(manifest: Manifest) -> bytes:
+    """Stable JSON for hashing/signing — excludes manifest_sha256 and signature."""
+    d = manifest.to_dict()
+    d.pop("manifest_sha256", None)
+    d.pop("signature", None)
+    return json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
+
+
+def compute_manifest_sha256(manifest: Manifest) -> str:
+    return sha256_bytes(canonical_bytes(manifest))
+
+
+def finalize_manifest(manifest: Manifest) -> Manifest:
+    """Fill manifest_sha256 after all other fields are set (signature applied separately)."""
+    manifest.manifest_sha256 = compute_manifest_sha256(manifest)
+    return manifest
 
 
 def load_manifest(path: Path) -> Manifest:
@@ -110,6 +191,8 @@ def load_manifest(path: Path) -> Manifest:
 
 def save_manifest(path: Path, manifest: Manifest) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if not manifest.manifest_sha256:
+        finalize_manifest(manifest)
     path.write_text(manifest.to_json(), encoding="utf-8")
 
 
