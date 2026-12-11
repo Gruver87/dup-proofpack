@@ -155,6 +155,8 @@ def stamp_pack_dup_commit(
         "receipt_file": COMMIT_RECEIPT,
         "tx_ref": receipt.get("tx_ref"),
         "height": receipt.get("height"),
+        "tip_hash": receipt.get("tip_hash"),
+        "receipt": receipt.get("receipt"),
         "observed_at": utc_now(),
     }
     temporal.receipts.append(
@@ -163,11 +165,35 @@ def stamp_pack_dup_commit(
             url=endpoint,
             status="submitted",
             observed_at=temporal.dup_commit["observed_at"],
-            inclusion_ref=str(receipt.get("tx_ref") or receipt.get("height") or COMMIT_RECEIPT),
+            inclusion_ref=str(
+                receipt.get("receipt")
+                or receipt.get("tx_ref")
+                or receipt.get("height")
+                or COMMIT_RECEIPT
+            ),
             detail="dup_commit_receipt.json stored — not finality",
         )
     )
     save_temporal(pack_dir, temporal)
+    # Refresh Residual Attack Surface so verify does not report snapshot drift
+    try:
+        from proofpack import EVIDENCE_HASH_ONLY, EVIDENCE_SIGNED_LOCAL, EVIDENCE_SIGNED_WITNESS
+        from proofpack.attack_surface import build_attack_surface, save_attack_surface
+        from proofpack.manifest import load_manifest
+        from proofpack.paths import find_pack_manifest
+
+        man = load_manifest(find_pack_manifest(pack_dir))
+        if man.witnesses:
+            ev = EVIDENCE_SIGNED_WITNESS
+        elif man.signature:
+            ev = EVIDENCE_SIGNED_LOCAL
+        else:
+            ev = EVIDENCE_HASH_ONLY
+        save_attack_surface(
+            pack_dir, build_attack_surface(man, evidence_class=ev, temporal=temporal)
+        )
+    except Exception:
+        pass
     return temporal
 
 
