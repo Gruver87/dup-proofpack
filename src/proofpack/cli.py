@@ -1,4 +1,4 @@
-"""CLI: seal / verify / show / doctor / share / keygen / dashboard / mcp."""
+"""CLI: seal / verify / show / doctor / share / diff / watch / journal / …"""
 
 from __future__ import annotations
 
@@ -8,15 +8,20 @@ import sys
 from pathlib import Path
 
 from proofpack import __version__
+from proofpack.agent import structured_agent_claims
+from proofpack.diff import diff_packs
+from proofpack.journal import default_journal_path, read_events, verify_journal
 from proofpack.manifest import load_manifest
 from proofpack.packio import PackIOError, export_zip, import_zip
 from proofpack.paths import find_pack_manifest
+from proofpack.policy import policy_check_payload
 from proofpack.presets import list_presets
 from proofpack.report import build_honesty_report, integrity_ok
-from proofpack.seal import SealError, seal_directory, seal_path, seal_paths, seal_text
+from proofpack.seal import SealError, close_pack, seal_directory, seal_path, seal_paths, seal_text
 from proofpack.share import build_share_payload, share_markdown
-from proofpack.sign import SignError, crypto_available, generate_keypair
+from proofpack.sign import SignError, add_witness, crypto_available, generate_keypair
 from proofpack.verify import VerifyError, verify_pack
+from proofpack.watch import WatchError, watch_pack
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -31,83 +36,100 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     seal_p = sub.add_parser("seal", help="Seal file(s) into *.proofpack/manifest.json")
-    seal_p.add_argument(
-        "paths",
-        nargs="*",
-        type=Path,
-        help="File path(s). Use '-' for stdin. Multiple files = batch pack.",
-    )
-    seal_p.add_argument("-o", "--out", type=Path, help="Output pack directory")
-    seal_p.add_argument(
-        "--claim",
-        action="append",
-        default=[],
-        dest="claims",
-        metavar="KEY=VALUE",
-        help="Self-attestation claim (repeatable); not cryptographic proof",
-    )
-    seal_p.add_argument(
-        "--step",
-        action="append",
-        default=[],
-        dest="steps",
-        help="Process note (repeatable)",
-    )
-    seal_p.add_argument(
-        "--preset",
-        choices=list_presets(),
-        help="Named claim/step preset (still claims, not proof)",
-    )
-    seal_p.add_argument("--stdin", action="store_true", help="Read content from stdin")
-    seal_p.add_argument("--name", default="stdin.txt", help="Name for stdin seal")
-    seal_p.add_argument("--dir", type=Path, help="Seal all files in directory (batch)")
-    seal_p.add_argument("--glob", default="*", dest="glob_pat", help="Glob for --dir")
-    seal_p.add_argument("--embed", action="store_true", help="Copy content into the pack")
-    seal_p.add_argument("--zip", action="store_true", dest="make_zip", help="Also write .zip")
-    seal_p.add_argument("--sign", action="store_true", help="Sign with local Ed25519 key")
+    seal_p.add_argument("paths", nargs="*", type=Path)
+    seal_p.add_argument("-o", "--out", type=Path)
+    seal_p.add_argument("--claim", action="append", default=[], dest="claims", metavar="KEY=VALUE")
+    seal_p.add_argument("--step", action="append", default=[], dest="steps")
+    seal_p.add_argument("--gap", action="append", default=[], dest="gaps", help="Coverage gap CODE=detail")
+    seal_p.add_argument("--preset", choices=list_presets())
+    seal_p.add_argument("--stdin", action="store_true")
+    seal_p.add_argument("--name", default="stdin.txt")
+    seal_p.add_argument("--dir", type=Path)
+    seal_p.add_argument("--glob", default="*", dest="glob_pat")
+    seal_p.add_argument("--embed", action="store_true")
+    seal_p.add_argument("--zip", action="store_true", dest="make_zip")
+    seal_p.add_argument("--sign", action="store_true")
+    seal_p.add_argument("--witness-key-dir", type=Path, help="Second key dir for witness cosign")
+    seal_p.add_argument("--close", action="store_true", help="Declare session endpoint closed")
+    seal_p.add_argument("--prev", type=Path, help="Previous pack for lineage (prev_manifest_sha256)")
+    seal_p.add_argument("--allow-exec", action="store_true", help="Allow embed of executable-like suffixes")
+    seal_p.add_argument("--prompt", help="Agent: hash prompt into claim prompt_sha256")
+    seal_p.add_argument("--response", help="Agent: hash response into claim response_sha256")
+    seal_p.add_argument("--tool-trace", help="Agent: hash tool trace into claim tool_trace_sha256")
+    seal_p.add_argument("--session-id", help="Agent: session_id claim")
+    seal_p.add_argument("--model", help="Agent: model claim")
     seal_p.add_argument("--dry-run", action="store_true")
     seal_p.add_argument("--json", action="store_true")
 
+    close_p = sub.add_parser("close", help="Mark pack session_closed (re-seal body; re-sign optional)")
+    close_p.add_argument("pack", type=Path)
+    close_p.add_argument("--sign", action="store_true")
+    close_p.add_argument("--json", action="store_true")
+
+    wit_p = sub.add_parser("witness", help="Add witness signature from another key dir")
+    wit_p.add_argument("pack", type=Path)
+    wit_p.add_argument("--key-dir", type=Path, required=True)
+    wit_p.add_argument("--json", action="store_true")
+
     ver_p = sub.add_parser("verify", help="Re-hash and honesty ladder report")
-    ver_p.add_argument("pack", type=Path, help="Pack dir, manifest.json, or source file")
-    ver_p.add_argument("--content", type=Path, help="Override path to content file")
+    ver_p.add_argument("pack", type=Path)
+    ver_p.add_argument("--content", type=Path)
     ver_p.add_argument("--json", action="store_true")
+
+    diff_p = sub.add_parser("diff", help="Diff two packs (same bytes, different story?)")
+    diff_p.add_argument("pack_a", type=Path)
+    diff_p.add_argument("pack_b", type=Path)
+    diff_p.add_argument("--json", action="store_true")
+
+    watch_p = sub.add_parser("watch", help="Poll sealed file for post-seal mutation")
+    watch_p.add_argument("pack", type=Path)
+    watch_p.add_argument("--content", type=Path)
+    watch_p.add_argument("--interval", type=float, default=2.0)
+    watch_p.add_argument("--once", action="store_true")
 
     show_p = sub.add_parser("show", help="Print manifest")
     show_p.add_argument("pack", type=Path)
-    show_p.add_argument("--json", action="store_true")
+    show_p.add_argument("--json", action="store_true", help="JSON (default)")
 
-    share_p = sub.add_parser("share", help="Export share card (JSON/Markdown) + disclaimer")
+    share_p = sub.add_parser("share", help="Export share card + disclaimer")
     share_p.add_argument("pack", type=Path)
     share_p.add_argument("--content", type=Path)
     share_p.add_argument("--format", choices=("json", "md", "both"), default="md")
-    share_p.add_argument("-o", "--out", type=Path, help="Write to file (optional)")
+    share_p.add_argument("-o", "--out", type=Path)
 
-    zip_p = sub.add_parser("zip", help="Export pack directory to .proofpack.zip")
+    pol = sub.add_parser("policy", help="Check claims/steps against honesty policy")
+    pol.add_argument("--claim", action="append", default=[], dest="claims")
+    pol.add_argument("--step", action="append", default=[], dest="steps")
+    pol.add_argument("--json", action="store_true")
+
+    jrn = sub.add_parser("journal", help="Show or verify hash-chained local journal")
+    jrn.add_argument("--verify", action="store_true")
+    jrn.add_argument("--limit", type=int, default=30)
+    jrn.add_argument("--json", action="store_true")
+
+    zip_p = sub.add_parser("zip", help="Export pack directory to .zip")
     zip_p.add_argument("pack", type=Path)
     zip_p.add_argument("-o", "--out", type=Path)
 
-    unzip_p = sub.add_parser("unzip", help="Import .proofpack.zip to a directory")
+    unzip_p = sub.add_parser("unzip", help="Import .proofpack.zip")
     unzip_p.add_argument("zipfile", type=Path)
     unzip_p.add_argument("-o", "--out", type=Path)
 
     key_p = sub.add_parser("keygen", help="Generate local Ed25519 keypair")
     key_p.add_argument("--force", action="store_true")
+    key_p.add_argument("--key-dir", type=Path)
     key_p.add_argument("--json", action="store_true")
 
     doc = sub.add_parser("doctor", help="Self-check")
     doc.add_argument("--json", action="store_true")
 
-    for name, help_text in (
-        ("dashboard", "Open localhost console (RU/EN)"),
-        ("console", "Alias for dashboard"),
-    ):
+    for name, help_text in (("dashboard", "Open localhost console"), ("console", "Alias for dashboard")):
         dash = sub.add_parser(name, help=help_text)
         dash.add_argument("--port", type=int, default=8799)
         dash.add_argument("--host", default="127.0.0.1")
         dash.add_argument("--no-open", action="store_true")
 
-    sub.add_parser("mcp", help="MCP stdio (hash / verify / seal dry-run; seal needs confirm)")
+    sub.add_parser("mcp", help="MCP stdio server")
     return p
 
 
@@ -133,16 +155,29 @@ def _print_seal(result, *, as_json: bool) -> None:
     print(f"{head} status={result.manifest.status}")
     print(f"sha256:          {result.manifest.content_sha256}")
     print(f"manifest_sha256: {result.manifest.manifest_sha256}")
-    print(f"size:            {result.manifest.size_bytes} bytes")
-    print(f"embedded:        {result.manifest.embedded}")
+    print(f"merkle:          {result.manifest.files_merkle_root}")
+    print(f"closed:          {result.manifest.session_closed}")
+    print(f"gaps:            {len(result.manifest.gaps)}")
     print(f"signed:          {bool(result.manifest.signature)}")
+    print(f"witnesses:       {len(result.manifest.witnesses)}")
     print(f"pack:            {result.pack_dir}")
     if result.zip_path:
         print(f"zip:             {result.zip_path}")
-    if not result.dry_run:
-        print(f"manifest:        {result.manifest_path}")
     print("claims are self-assertions — not authorship proof.")
     print("=" * 64)
+
+
+def _merge_agent_claims(args) -> list[str]:
+    claims = list(args.claims)
+    if any([args.prompt, args.response, args.tool_trace, args.session_id, args.model]):
+        claims = structured_agent_claims(
+            prompt=args.prompt,
+            response=args.response,
+            tool_trace=args.tool_trace,
+            session_id=args.session_id,
+            model=args.model,
+        ) + claims
+    return claims
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -156,13 +191,12 @@ def main(argv: list[str] | None = None) -> int:
             "schema": "proofpack.manifest.v1",
             "crypto_signing": crypto_available(),
             "presets": list_presets(),
+            "journal_path": str(default_journal_path()),
             "honesty": (
                 "Statuses: sealed|incomplete|refused. "
-                "Verify ladder: bytes + optional local signature. "
+                "Evidence: hash_only|signed_local|signed_witness. "
                 "Never PASS/authentic/human-made without evidence."
             ),
-            "note_ru": "Локальный seal. Без API-ключей. Claims ≠ proof.",
-            "note_en": "Local seal. No API keys. Claims are not proof.",
         }
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -173,9 +207,34 @@ def main(argv: list[str] | None = None) -> int:
             print(payload["honesty"])
         return 0
 
+    if args.cmd == "policy":
+        result = policy_check_payload(args.claims, args.steps)
+        if args.json:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+        else:
+            print("POLICY OK" if result["ok"] else f"REFUSE: {result.get('error')}")
+        return 0 if result["ok"] else 2
+
+    if args.cmd == "journal":
+        if args.verify:
+            result = verify_journal()
+            print(json.dumps(result, indent=2, ensure_ascii=False) if args.json else result)
+            return 0 if result.get("ok") else 1
+        events = read_events(limit=args.limit)
+        if args.json:
+            print(json.dumps({"events": events}, indent=2, ensure_ascii=False))
+        else:
+            for e in events:
+                print(
+                    f"{e.get('at')}  {e.get('action')}  "
+                    f"{e.get('verdict') or e.get('status')}  "
+                    f"{e.get('event_sha256', '')[:12]}"
+                )
+        return 0
+
     if args.cmd == "keygen":
         try:
-            info = generate_keypair(force=bool(args.force))
+            info = generate_keypair(key_dir=args.key_dir, force=bool(args.force))
         except SignError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
@@ -185,46 +244,51 @@ def main(argv: list[str] | None = None) -> int:
             "public_key_hex": info.public_key_hex,
             "note": "Local key only — proves key possession when used to sign, not authorship.",
         }
-        if args.json:
-            print(json.dumps(payload, indent=2, ensure_ascii=False))
-        else:
-            print("KEYGEN OK")
-            print(f"private: {info.private_key_path}")
-            print(f"public:  {info.public_key_hex}")
-            print(payload["note"])
+        print(json.dumps(payload, indent=2, ensure_ascii=False) if args.json else (
+            f"KEYGEN OK\nprivate: {info.private_key_path}\npublic:  {info.public_key_hex}"
+        ))
         return 0
 
     if args.cmd == "seal":
+        claims = _merge_agent_claims(args)
         try:
             if args.stdin or (args.paths == [Path("-")]) or (
                 len(args.paths) == 1 and str(args.paths[0]) == "-"
             ):
                 if args.out is None:
                     raise SealError("refuse: --out required for stdin seal")
-                text = sys.stdin.read()
                 result = seal_text(
-                    text,
+                    sys.stdin.read(),
                     name=args.name,
                     out=args.out,
-                    claims=list(args.claims),
+                    claims=claims,
                     steps=list(args.steps),
+                    gaps=list(args.gaps),
                     dry_run=bool(args.dry_run),
                     sign=bool(args.sign),
                     make_zip=bool(args.make_zip),
                     preset=args.preset,
+                    close=bool(args.close),
+                    prev=args.prev,
+                    witness_key_dir=args.witness_key_dir,
                 )
             elif args.dir is not None:
                 result = seal_directory(
                     args.dir,
                     out=args.out,
-                    claims=list(args.claims),
+                    claims=claims,
                     steps=list(args.steps),
+                    gaps=list(args.gaps),
                     dry_run=bool(args.dry_run),
                     embed=bool(args.embed),
                     sign=bool(args.sign),
                     make_zip=bool(args.make_zip),
                     preset=args.preset,
                     pattern=args.glob_pat,
+                    close=bool(args.close),
+                    prev=args.prev,
+                    witness_key_dir=args.witness_key_dir,
+                    allow_exec=bool(args.allow_exec),
                 )
             elif len(args.paths) == 0:
                 raise SealError("refuse: provide path(s), --stdin, or --dir")
@@ -232,13 +296,18 @@ def main(argv: list[str] | None = None) -> int:
                 result = seal_path(
                     args.paths[0],
                     out=args.out,
-                    claims=list(args.claims),
+                    claims=claims,
                     steps=list(args.steps),
+                    gaps=list(args.gaps),
                     dry_run=bool(args.dry_run),
                     embed=bool(args.embed),
                     sign=bool(args.sign),
                     make_zip=bool(args.make_zip),
                     preset=args.preset,
+                    close=bool(args.close),
+                    prev=args.prev,
+                    witness_key_dir=args.witness_key_dir,
+                    allow_exec=bool(args.allow_exec),
                 )
             else:
                 if args.out is None:
@@ -246,18 +315,52 @@ def main(argv: list[str] | None = None) -> int:
                 result = seal_paths(
                     list(args.paths),
                     out=args.out,
-                    claims=list(args.claims),
+                    claims=claims,
                     steps=list(args.steps),
+                    gaps=list(args.gaps),
                     dry_run=bool(args.dry_run),
                     embed=bool(args.embed),
                     sign=bool(args.sign),
                     make_zip=bool(args.make_zip),
                     preset=args.preset,
+                    close=bool(args.close),
+                    prev=args.prev,
+                    witness_key_dir=args.witness_key_dir,
+                    allow_exec=bool(args.allow_exec),
                 )
         except SealError as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
         _print_seal(result, as_json=bool(args.json))
+        return 0
+
+    if args.cmd == "close":
+        try:
+            result = close_pack(args.pack, sign=bool(args.sign))
+        except SealError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        _print_seal(result, as_json=bool(args.json))
+        return 0
+
+    if args.cmd == "witness":
+        try:
+            man_path = find_pack_manifest(args.pack)
+            manifest = load_manifest(man_path)
+            add_witness(manifest, key_dir=args.key_dir)
+            from proofpack.manifest import save_manifest
+
+            save_manifest(man_path, manifest)
+            (man_path.parent / "manifest_sha256.txt").write_text(
+                (manifest.manifest_sha256 or "") + "\n", encoding="utf-8"
+            )
+        except (SignError, OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps({"ok": True, "manifest": manifest.to_dict()}, indent=2, ensure_ascii=False))
+        else:
+            print(f"WITNESS OK  witnesses={len(manifest.witnesses)}")
         return 0
 
     if args.cmd == "verify":
@@ -278,11 +381,6 @@ def main(argv: list[str] | None = None) -> int:
                         "file_verdicts": [
                             {"name": n, "verdict": v} for n, v in result.file_verdicts
                         ],
-                        "expected_sha256": result.expected_sha256,
-                        "actual_sha256": result.actual_sha256,
-                        "checked_path": str(result.checked_path)
-                        if result.checked_path
-                        else None,
                     },
                     indent=2,
                     ensure_ascii=False,
@@ -291,23 +389,47 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print("=" * 64)
             print(f"VERIFY {result.verdict.upper()}  integrity_ok={ok}")
-            print(f"bytes:     {report.bytes_verdict}")
-            print(f"signature: {report.signature_verdict}")
-            print(f"manifest_hash_ok: {report.manifest_hash_ok}")
+            print(f"evidence_class: {report.evidence_class}")
+            print(f"bytes: {report.bytes_verdict}  sig: {report.signature_verdict}  "
+                  f"witness: {report.witness_verdict}")
+            print(f"manifest_hash_ok={report.manifest_hash_ok} merkle_ok={report.merkle_ok}")
             print(report.note)
             print("--- proves ---")
-            for line in report.proves or ["(none beyond recorded digest / see verdict)"]:
+            for line in report.proves or ["(none)"]:
                 print(f"  + {line}")
             print("--- does not prove ---")
             for line in report.does_not_prove:
                 print(f"  - {line}")
+            print("--- trust_assumptions ---")
+            for k, v in report.trust_assumptions.items():
+                print(f"  {k}: {v}")
             print("=" * 64)
         return 0 if ok else 1
 
+    if args.cmd == "diff":
+        try:
+            payload = diff_packs(args.pack_a, args.pack_b)
+        except (OSError, ValueError, FileNotFoundError) as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "watch":
+        try:
+            return watch_pack(
+                args.pack,
+                content_path=args.content,
+                interval_sec=float(args.interval),
+                once=bool(args.once),
+            )
+        except WatchError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+
     if args.cmd == "show":
         try:
-            man_path = find_pack_manifest(args.pack)
-            manifest = load_manifest(man_path)
+            manifest = load_manifest(find_pack_manifest(args.pack))
         except (OSError, ValueError, FileNotFoundError) as exc:
             print(f"REFUSE: {exc}", file=sys.stderr)
             return 2
@@ -323,9 +445,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.format == "json":
             text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
         elif args.format == "both":
-            text = share_markdown(payload) + "\n```json\n" + json.dumps(
-                payload, indent=2, ensure_ascii=False
-            ) + "\n```\n"
+            text = (
+                share_markdown(payload)
+                + "\n```json\n"
+                + json.dumps(payload, indent=2, ensure_ascii=False)
+                + "\n```\n"
+            )
         else:
             text = share_markdown(payload)
         if args.out:

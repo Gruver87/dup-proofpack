@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ProofPack — console 0.2.0</title>
+  <title>ProofPack — console 0.3.0</title>
   <style>
     :root {
       --bg: #10151c; --panel: #1a222c; --panel2: #232d3a; --text: #e8eef4;
@@ -65,7 +65,7 @@
   <div id="toast"></div>
   <header>
     <div>
-      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.2.0</span></h1>
+      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.3.0</span></h1>
       <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.</div>
       <div id="status" class="sub"></div>
     </div>
@@ -141,7 +141,7 @@
         chk_zip: "ZIP",
         sec_log: "Сессия",
         sec_journal: "Журнал на диске",
-        ready: "Готово · v0.2.0",
+        ready: "Готово · v0.3.0",
         need_path: "Укажи путь к файлу",
         need_pack: "Укажи путь к пакету или файлу",
         sealing: "Seal…",
@@ -169,7 +169,7 @@
         chk_zip: "ZIP",
         sec_log: "Session",
         sec_journal: "On-disk journal",
-        ready: "Ready · v0.2.0",
+        ready: "Ready · v0.3.0",
         need_path: "Enter a file path",
         need_pack: "Enter a pack or file path",
         sealing: "Seal…",
@@ -208,7 +208,7 @@
       document.getElementById("langRu").classList.toggle("active", lang === "ru");
       document.getElementById("langEn").classList.toggle("active", lang === "en");
       document.getElementById("status").textContent = t("ready");
-      document.title = "ProofPack — " + t("title_console") + " 0.2.0";
+      document.title = "ProofPack — " + t("title_console") + " 0.3.0";
     }
     function setLang(next) {
       lang = next === "en" ? "en" : "ru";
@@ -320,7 +320,7 @@
     document.getElementById("langRu").onclick = function () { setLang("ru"); };
     document.getElementById("langEn").onclick = function () { setLang("en"); };
     applyI18n();
-    log("UI v0.2.0 ready · lang=" + lang);
+    log("UI v0.3.0 ready · lang=" + lang);
     refreshJournal();
   })();
   </script>

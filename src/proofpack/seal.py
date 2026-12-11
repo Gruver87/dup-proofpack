@@ -7,22 +7,28 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from proofpack import STATUS_INCOMPLETE, STATUS_SEALED
+from proofpack.caps import CapsError, check_batch_count, check_embed_allowed, check_file_size, resolve_strict
 from proofpack.hashutil import sha256_file, sha256_text
 from proofpack.journal import append_event
 from proofpack.manifest import (
     Claim,
     FileEntry,
+    Gap,
     Manifest,
     Step,
     finalize_manifest,
+    load_manifest,
     parse_claim,
+    parse_gap,
     save_manifest,
     utc_now_iso,
 )
+from proofpack.merkle import merkle_root_hex
 from proofpack.packio import export_zip
-from proofpack.paths import default_pack_dir, manifest_path
+from proofpack.paths import default_pack_dir, find_pack_manifest, manifest_path
+from proofpack.policy import PolicyError, check_claims_and_steps
 from proofpack.presets import apply_preset
-from proofpack.sign import SignError, sign_manifest
+from proofpack.sign import SignError, add_witness, sign_manifest
 
 
 class SealError(Exception):
@@ -52,19 +58,58 @@ def _parse_claims(claims: list[str] | None) -> list[Claim]:
     return out
 
 
+def _parse_gaps(gaps: list[str] | None) -> list[Gap]:
+    return [parse_gap(g) for g in (gaps or []) if str(g).strip()]
+
+
+def _policy(claims: list[str] | None, steps: list[str] | None) -> None:
+    try:
+        check_claims_and_steps(claims, steps)
+    except PolicyError as exc:
+        raise SealError(str(exc)) from exc
+
+
+def _write_digest_sidecar(pack: Path, manifest: Manifest) -> None:
+    if not manifest.manifest_sha256:
+        return
+    (pack / "manifest_sha256.txt").write_text(
+        manifest.manifest_sha256 + "\n", encoding="utf-8"
+    )
+
+
+def _lineage_prev(prev_pack: Path | None) -> str | None:
+    if prev_pack is None:
+        return None
+    try:
+        man = load_manifest(find_pack_manifest(prev_pack))
+    except (OSError, ValueError, FileNotFoundError) as exc:
+        raise SealError(f"refuse: cannot load --prev pack: {exc}") from exc
+    if not man.manifest_sha256:
+        raise SealError("refuse: --prev pack has no manifest_sha256")
+    return man.manifest_sha256
+
+
 def _finish(
     manifest: Manifest,
     pack: Path,
     *,
     dry_run: bool,
     sign: bool,
+    witness_key_dir: Path | None,
     make_zip: bool,
     journal: bool,
 ) -> SealResult:
+    if manifest.files:
+        manifest.files_merkle_root = merkle_root_hex(manifest.files)
     finalize_manifest(manifest)
     if sign:
         try:
             sign_manifest(manifest)
+        except SignError as exc:
+            raise SealError(str(exc)) from exc
+    if witness_key_dir is not None:
+        try:
+            add_witness(manifest, key_dir=witness_key_dir)
         except SignError as exc:
             raise SealError(str(exc)) from exc
 
@@ -74,6 +119,7 @@ def _finish(
 
     pack.mkdir(parents=True, exist_ok=True)
     save_manifest(man, manifest)
+    _write_digest_sidecar(pack, manifest)
     zip_path = None
     if make_zip:
         zip_path = export_zip(pack)
@@ -87,7 +133,10 @@ def _finish(
                 "content_sha256": manifest.content_sha256,
                 "manifest_sha256": manifest.manifest_sha256,
                 "signed": bool(manifest.signature),
+                "witnesses": len(manifest.witnesses),
                 "embedded": manifest.embedded,
+                "session_closed": manifest.session_closed,
+                "gaps": len(manifest.gaps),
             }
         )
     return SealResult(
@@ -105,14 +154,23 @@ def seal_path(
     out: Path | None = None,
     claims: list[str] | None = None,
     steps: list[str] | None = None,
+    gaps: list[str] | None = None,
     dry_run: bool = False,
     embed: bool = False,
     sign: bool = False,
     make_zip: bool = False,
     preset: str | None = None,
     journal: bool = True,
+    close: bool = False,
+    prev: Path | None = None,
+    witness_key_dir: Path | None = None,
+    allow_exec: bool = False,
+    max_bytes: int | None = None,
 ) -> SealResult:
-    source = source.expanduser()
+    try:
+        source = resolve_strict(source)
+    except CapsError as exc:
+        raise SealError(str(exc)) from exc
     if not source.exists():
         raise SealError(f"refuse: path does not exist: {source}")
     if not source.is_file():
@@ -124,15 +182,25 @@ def seal_path(
         except ValueError as exc:
             raise SealError(str(exc)) from exc
 
+    _policy(claims, steps)
+
     try:
+        check_file_size(source, max_bytes=max_bytes or 2 * 1024 * 1024 * 1024)
         digest, size = sha256_file(source)
-    except OSError as exc:
+    except (OSError, CapsError) as exc:
         raise SealError(f"refuse: cannot read {source}: {exc}") from exc
 
     claim_objs = _parse_claims(claims)
     step_objs = [Step(text=s, at=utc_now_iso()) for s in (steps or []) if s.strip()]
+    gap_objs = _parse_gaps(gaps)
 
     status = STATUS_SEALED if digest else STATUS_INCOMPLETE
+    if close is False and any(
+        c.key == "capture" and c.value.lower() in {"complete", "full"} for c in claim_objs
+    ):
+        # keep sealed hash but mark incomplete endpoint honesty
+        status = STATUS_INCOMPLETE
+
     manifest = Manifest(
         status=status,
         content_sha256=digest,
@@ -142,16 +210,32 @@ def seal_path(
         sealed_at=utc_now_iso(),
         claims=claim_objs,
         steps=step_objs,
+        gaps=gap_objs,
         embedded=embed,
         files=[FileEntry(name=source.name, sha256=digest, size_bytes=size)],
+        prev_manifest_sha256=_lineage_prev(prev),
+        session_closed=close,
+        closed_at=utc_now_iso() if close else None,
     )
 
     pack = default_pack_dir(source, out=out)
     if dry_run:
-        return _finish(manifest, pack, dry_run=True, sign=sign, make_zip=False, journal=False)
+        return _finish(
+            manifest,
+            pack,
+            dry_run=True,
+            sign=sign,
+            witness_key_dir=witness_key_dir,
+            make_zip=False,
+            journal=False,
+        )
 
     pack.mkdir(parents=True, exist_ok=True)
     if embed:
+        try:
+            check_embed_allowed(source, allow_exec=allow_exec)
+        except CapsError as exc:
+            raise SealError(str(exc)) from exc
         dest = pack / source.name
         if dest.resolve() != source.resolve():
             shutil.copy2(source, dest)
@@ -162,6 +246,7 @@ def seal_path(
         pack,
         dry_run=False,
         sign=sign,
+        witness_key_dir=witness_key_dir,
         make_zip=make_zip,
         journal=journal,
     )
@@ -173,18 +258,31 @@ def seal_paths(
     out: Path,
     claims: list[str] | None = None,
     steps: list[str] | None = None,
+    gaps: list[str] | None = None,
     dry_run: bool = False,
     embed: bool = False,
     sign: bool = False,
     make_zip: bool = False,
     preset: str | None = None,
     journal: bool = True,
+    close: bool = False,
+    prev: Path | None = None,
+    witness_key_dir: Path | None = None,
+    allow_exec: bool = False,
 ) -> SealResult:
     if not sources:
         raise SealError("refuse: no files to seal")
+    try:
+        check_batch_count(len(sources))
+    except CapsError as exc:
+        raise SealError(str(exc)) from exc
+
     resolved: list[Path] = []
     for s in sources:
-        p = s.expanduser()
+        try:
+            p = resolve_strict(s)
+        except CapsError as exc:
+            raise SealError(str(exc)) from exc
         if not p.is_file():
             raise SealError(f"refuse: not a file: {p}")
         resolved.append(p)
@@ -195,22 +293,31 @@ def seal_paths(
         except ValueError as exc:
             raise SealError(str(exc)) from exc
 
+    _policy(claims, steps)
+
     entries: list[FileEntry] = []
     for p in resolved:
         try:
+            check_file_size(p)
             digest, size = sha256_file(p)
-        except OSError as exc:
+        except (OSError, CapsError) as exc:
             raise SealError(f"refuse: cannot read {p}: {exc}") from exc
         entries.append(FileEntry(name=p.name, sha256=digest, size_bytes=size))
 
-    # Primary digest = first file (compat); files[] holds the full set
     primary = entries[0]
     claim_objs = _parse_claims(claims)
-    step_objs = [Step(text=s, at=utc_now_iso()) for s in (steps or []) if s.strip()]
     claim_objs.append(Claim(key="batch_count", value=str(len(entries)), kind="claim"))
+    step_objs = [Step(text=s, at=utc_now_iso()) for s in (steps or []) if s.strip()]
+    gap_objs = _parse_gaps(gaps)
+
+    status = STATUS_SEALED
+    if close is False and any(
+        c.key == "capture" and c.value.lower() in {"complete", "full"} for c in claim_objs
+    ):
+        status = STATUS_INCOMPLETE
 
     manifest = Manifest(
-        status=STATUS_SEALED,
+        status=status,
         content_sha256=primary.sha256,
         size_bytes=sum(e.size_bytes for e in entries),
         source_path=str(resolved[0].resolve()),
@@ -218,16 +325,32 @@ def seal_paths(
         sealed_at=utc_now_iso(),
         claims=claim_objs,
         steps=step_objs,
+        gaps=gap_objs,
         embedded=embed,
         files=entries,
+        prev_manifest_sha256=_lineage_prev(prev),
+        session_closed=close,
+        closed_at=utc_now_iso() if close else None,
     )
 
     if dry_run:
-        return _finish(manifest, out, dry_run=True, sign=sign, make_zip=False, journal=False)
+        return _finish(
+            manifest,
+            out,
+            dry_run=True,
+            sign=sign,
+            witness_key_dir=witness_key_dir,
+            make_zip=False,
+            journal=False,
+        )
 
     out.mkdir(parents=True, exist_ok=True)
     if embed:
         for p in resolved:
+            try:
+                check_embed_allowed(p, allow_exec=allow_exec)
+            except CapsError as exc:
+                raise SealError(str(exc)) from exc
             dest = out / p.name
             if dest.exists() and dest.resolve() != p.resolve():
                 raise SealError(f"refuse: embed name collision: {p.name}")
@@ -239,6 +362,7 @@ def seal_paths(
         out,
         dry_run=False,
         sign=sign,
+        witness_key_dir=witness_key_dir,
         make_zip=make_zip,
         journal=journal,
     )
@@ -250,12 +374,17 @@ def seal_directory(
     out: Path | None = None,
     claims: list[str] | None = None,
     steps: list[str] | None = None,
+    gaps: list[str] | None = None,
     dry_run: bool = False,
     embed: bool = False,
     sign: bool = False,
     make_zip: bool = False,
     preset: str | None = None,
     journal: bool = True,
+    close: bool = False,
+    prev: Path | None = None,
+    witness_key_dir: Path | None = None,
+    allow_exec: bool = False,
     pattern: str = "*",
 ) -> SealResult:
     directory = directory.expanduser()
@@ -270,12 +399,17 @@ def seal_directory(
         out=pack,
         claims=claims,
         steps=steps,
+        gaps=gaps,
         dry_run=dry_run,
         embed=embed,
         sign=sign,
         make_zip=make_zip,
         preset=preset,
         journal=journal,
+        close=close,
+        prev=prev,
+        witness_key_dir=witness_key_dir,
+        allow_exec=allow_exec,
     )
 
 
@@ -286,11 +420,15 @@ def seal_text(
     out: Path,
     claims: list[str] | None = None,
     steps: list[str] | None = None,
+    gaps: list[str] | None = None,
     dry_run: bool = False,
     sign: bool = False,
     make_zip: bool = False,
     preset: str | None = None,
     journal: bool = True,
+    close: bool = False,
+    prev: Path | None = None,
+    witness_key_dir: Path | None = None,
 ) -> SealResult:
     if preset:
         try:
@@ -298,11 +436,20 @@ def seal_text(
         except ValueError as exc:
             raise SealError(str(exc)) from exc
 
+    _policy(claims, steps)
+
     digest, size = sha256_text(text)
     claim_objs = _parse_claims(claims)
     step_objs = [Step(text=s, at=utc_now_iso()) for s in (steps or []) if s.strip()]
+    gap_objs = _parse_gaps(gaps)
+    status = STATUS_SEALED
+    if close is False and any(
+        c.key == "capture" and c.value.lower() in {"complete", "full"} for c in claim_objs
+    ):
+        status = STATUS_INCOMPLETE
+
     manifest = Manifest(
-        status=STATUS_SEALED,
+        status=status,
         content_sha256=digest,
         size_bytes=size,
         source_path=None,
@@ -310,11 +457,23 @@ def seal_text(
         sealed_at=utc_now_iso(),
         claims=claim_objs,
         steps=step_objs,
+        gaps=gap_objs,
         embedded=True,
         files=[FileEntry(name=name, sha256=digest, size_bytes=size)],
+        prev_manifest_sha256=_lineage_prev(prev),
+        session_closed=close,
+        closed_at=utc_now_iso() if close else None,
     )
     if dry_run:
-        return _finish(manifest, out, dry_run=True, sign=sign, make_zip=False, journal=False)
+        return _finish(
+            manifest,
+            out,
+            dry_run=True,
+            sign=sign,
+            witness_key_dir=witness_key_dir,
+            make_zip=False,
+            journal=False,
+        )
 
     out.mkdir(parents=True, exist_ok=True)
     (out / name).write_text(text, encoding="utf-8")
@@ -323,6 +482,36 @@ def seal_text(
         out,
         dry_run=False,
         sign=sign,
+        witness_key_dir=witness_key_dir,
         make_zip=make_zip,
+        journal=journal,
+    )
+
+
+def close_pack(pack: Path, *, sign: bool = False, journal: bool = True) -> SealResult:
+    """Mark an existing pack session_closed=true (re-hash body → new manifest_sha256)."""
+    try:
+        man_path = find_pack_manifest(pack)
+    except FileNotFoundError as exc:
+        raise SealError(str(exc)) from exc
+    manifest = load_manifest(man_path)
+    if manifest.session_closed:
+        raise SealError("refuse: pack already session_closed")
+    # Closing changes body — drop old signatures (must re-sign)
+    manifest.session_closed = True
+    manifest.closed_at = utc_now_iso()
+    manifest.signature = None
+    manifest.witnesses = []
+    if manifest.status == STATUS_INCOMPLETE and manifest.content_sha256:
+        # endpoint now declared; restore sealed if digest present
+        manifest.status = STATUS_SEALED
+    pack_dir = man_path.parent
+    return _finish(
+        manifest,
+        pack_dir,
+        dry_run=False,
+        sign=sign,
+        witness_key_dir=None,
+        make_zip=False,
         journal=journal,
     )

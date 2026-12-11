@@ -141,3 +141,56 @@ def verify_signature(manifest: Manifest) -> str:
     except Exception:
         return SIG_INVALID
     return SIG_VALID
+
+
+def add_witness(
+    manifest: Manifest,
+    *,
+    key_dir: Path | None = None,
+) -> Manifest:
+    """Append a witness signature (second key). Still not authorship proof."""
+    _require_crypto()
+    info = load_keypair_info(key_dir=key_dir)
+    finalize_manifest(manifest)
+    payload = canonical_bytes(manifest)
+    private = _load_private(info.private_key_path)
+    sig = private.sign(payload)
+    # refuse same key as primary local signature (weak dual-control)
+    if manifest.signature and manifest.signature.public_key_hex == info.public_key_hex:
+        raise SignError("refuse: witness key must differ from local signature key")
+    for w in manifest.witnesses:
+        if w.public_key_hex == info.public_key_hex:
+            raise SignError("refuse: witness already present for this public key")
+    manifest.witnesses.append(
+        SignatureBlock(
+            alg="ed25519",
+            public_key_hex=info.public_key_hex,
+            signature_hex=sig.hex(),
+            role="witness",
+            note=(
+                "Witness key signature. Proves second key possession only — "
+                "not authentic / human-made / PASS."
+            ),
+        )
+    )
+    return manifest
+
+
+def verify_witnesses(manifest: Manifest) -> dict:
+    if not manifest.witnesses:
+        return {"ok": True, "verdict": SIG_UNSIGNED, "valid": 0, "invalid": 0}
+    if not _HAS_CRYPTO:
+        return {"ok": False, "verdict": SIG_NONE, "valid": 0, "invalid": 0}
+    payload = canonical_bytes(manifest)
+    valid = 0
+    invalid = 0
+    for w in manifest.witnesses:
+        try:
+            pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(w.public_key_hex))
+            pub.verify(bytes.fromhex(w.signature_hex), payload)
+            valid += 1
+        except Exception:
+            invalid += 1
+    if invalid:
+        return {"ok": False, "verdict": SIG_INVALID, "valid": valid, "invalid": invalid}
+    return {"ok": True, "verdict": SIG_VALID, "valid": valid, "invalid": 0}

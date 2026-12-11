@@ -64,15 +64,22 @@ def share_markdown(payload: dict[str, Any]) -> str:
         f"> {payload.get('disclaimer_ru')}",
         "",
         f"- **status:** `{m.get('status')}`",
+        f"- **evidence_class:** `{r.get('evidence_class')}`",
         f"- **content_sha256:** `{m.get('content_sha256')}`",
         f"- **manifest_sha256:** `{m.get('manifest_sha256')}`",
+        f"- **files_merkle_root:** `{m.get('files_merkle_root')}`",
         f"- **bytes_verdict:** `{r.get('bytes_verdict')}`",
         f"- **signature_verdict:** `{r.get('signature_verdict')}`",
+        f"- **session_closed:** `{m.get('session_closed')}`",
+        f"- **gaps:** `{len(m.get('gaps') or [])}`",
         f"- **sealed_at:** `{m.get('sealed_at')}`",
         f"- **source_name:** `{m.get('source_name')}`",
         "",
-        "## Proves",
+        "## Trust assumptions",
     ]
+    for k, v in (r.get("trust_assumptions") or {}).items():
+        lines.append(f"- `{k}`: `{v}`")
+    lines.extend(["", "## Proves"])
     proves = r.get("proves") or []
     if proves:
         lines.extend(f"- {p}" for p in proves)
