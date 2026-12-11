@@ -22,8 +22,14 @@ Honesty rule: take **verification mechanics**, refuse **marketing claims**
 4. **Local anti-backdate registry** + inclusion proof
 5. **Evidence triad** — never treat unavailable as satisfied
 
-## Deferred (honest)
+## Optional rails landed in v0.8 (still not required for local/hybrid)
 
-- RFC 3161 FreeTSA rail (extra PKI surface; only with explicit trust_assumptions)
-- Public Rekor submit (cloud; optional later, never required for local profile)
-- L1 on-chain commitment of `commitment.bin` (pin/experimental mesh product boundary)
+- **RFC 3161 TSA** — `proofpack anchor-tsa` / `--anchor-tsa` (`PROOFPACK_TSA_URL`, default FreeTSA). Trust = TSA key/chain; fails differently from OTS. OpenSSL verify when available.
+- **Public Rekor** — `proofpack anchor-rekor` / `--anchor-rekor`. Dedicated **ECDSA P-256** key (not Ed25519 seal key). Never required for local.
+- **DUP commit client** — `proofpack dup-commit` / `--dup-commit` + `PROOFPACK_DUP_COMMIT_URL`. Stores submission receipt only — **on-chain/mesh inclusion is L1 work**, not rewritten into ProofPack (and not a Rust rewrite of the seal tool).
+
+## Still not in ProofPack (correct boundary)
+
+- Full Sigstore trusted-root offline inclusion verifier against every Rekor shard format
+- L1 consensus commit of `commitment.bin` inside `dup-protocol` itself
+- Rewriting ProofPack core to Rust (orchestration stays Python; L1 hot path stays where it is)

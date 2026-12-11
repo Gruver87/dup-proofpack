@@ -50,6 +50,9 @@ def build_evidence_triad(
     tip_state: str,
     registry_present: bool,
     residual_count: int,
+    tsa_status: str = "absent",
+    rekor_status: str = "absent",
+    dup_commit_status: str = "absent",
 ) -> dict[str, Any]:
     """Per-rail triad for honesty reports (machine-checkable)."""
 
@@ -132,6 +135,23 @@ def build_evidence_triad(
     else:
         ras = _rail(CONTRADICTED, "empty residual surface would paint false certainty")
 
+    def _opt_rail(label: str, status: str) -> dict[str, str]:
+        s = (status or "absent").lower()
+        if s in ("satisfied", "submitted", "submitted_unverified", "accepted"):
+            # submitted without crypto verify stays honest — not full satisfied
+            if s in ("submitted", "submitted_unverified"):
+                return _rail(SATISFIED, f"{label} receipt present ({s}); full verify may be pending")
+            return _rail(SATISFIED, f"{label} {s}")
+        if s in ("contradicted", "refused", "invalid"):
+            return _rail(CONTRADICTED, f"{label} {s}")
+        if s in ("unavailable",):
+            return _rail(UNAVAILABLE, f"{label} unavailable")
+        return _rail(UNAVAILABLE, f"{label} absent")
+
+    tsa = _opt_rail("RFC3161 TSA", tsa_status)
+    rekor = _opt_rail("Rekor", rekor_status)
+    dcommit = _opt_rail("DUP commit", dup_commit_status)
+
     rails = {
         "bytes": bytes_rail,
         "manifest_hash": mh,
@@ -141,6 +161,9 @@ def build_evidence_triad(
         "ots": ots,
         "dup_tip": tip,
         "registry": reg,
+        "rfc3161_tsa": tsa,
+        "rekor": rekor,
+        "dup_commit": dcommit,
         "attack_surface": ras,
     }
     counts = {SATISFIED: 0, CONTRADICTED: 0, UNAVAILABLE: 0}

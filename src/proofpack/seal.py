@@ -131,6 +131,9 @@ def _finish(
     register: bool = True,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    anchor_tsa: bool = False,
+    anchor_rekor: bool = False,
+    dup_commit: bool = False,
     profile: str = PROFILE_LOCAL,
     tip_quorum: int = 2,
     registry_path: Path | None = None,
@@ -252,6 +255,29 @@ def _finish(
             )
         save_temporal(pack, temporal)
 
+    # Optional rails (never required for local/hybrid) — fail-closed on request
+    if anchor_tsa:
+        try:
+            from proofpack.anchor_tsa import TsaError, stamp_pack_tsa
+
+            temporal = stamp_pack_tsa(pack)
+        except TsaError as exc:
+            raise SealError(str(exc)) from exc
+    if anchor_rekor:
+        try:
+            from proofpack.anchor_rekor import RekorError, stamp_pack_rekor
+
+            temporal = stamp_pack_rekor(pack)
+        except RekorError as exc:
+            raise SealError(str(exc)) from exc
+    if dup_commit:
+        try:
+            from proofpack.anchor_dup_commit import DupCommitError, stamp_pack_dup_commit
+
+            temporal = stamp_pack_dup_commit(pack)
+        except DupCommitError as exc:
+            raise SealError(str(exc)) from exc
+
     # Residual Attack Surface snapshot (verify always recomputes; file is not trusted alone)
     if manifest.witnesses:
         _ev = EVIDENCE_SIGNED_WITNESS
@@ -329,6 +355,9 @@ def seal_path(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    anchor_tsa: bool = False,
+    anchor_rekor: bool = False,
+    dup_commit: bool = False,
     profile: str = PROFILE_LOCAL,
     tip_quorum: int = 2,
     registry_path: Path | None = None,
@@ -421,6 +450,9 @@ def seal_path(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        anchor_tsa=anchor_tsa,
+        anchor_rekor=anchor_rekor,
+        dup_commit=dup_commit,
         profile=profile,
         tip_quorum=tip_quorum,
         registry_path=registry_path,
@@ -448,6 +480,9 @@ def seal_paths(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    anchor_tsa: bool = False,
+    anchor_rekor: bool = False,
+    dup_commit: bool = False,
     profile: str = PROFILE_LOCAL,
     tip_quorum: int = 2,
     registry_path: Path | None = None,
@@ -553,6 +588,9 @@ def seal_paths(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        anchor_tsa=anchor_tsa,
+        anchor_rekor=anchor_rekor,
+        dup_commit=dup_commit,
         profile=profile,
         tip_quorum=tip_quorum,
         registry_path=registry_path,
@@ -581,6 +619,9 @@ def seal_directory(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    anchor_tsa: bool = False,
+    anchor_rekor: bool = False,
+    dup_commit: bool = False,
     profile: str = PROFILE_LOCAL,
     tip_quorum: int = 2,
     registry_path: Path | None = None,
@@ -612,6 +653,9 @@ def seal_directory(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        anchor_tsa=anchor_tsa,
+        anchor_rekor=anchor_rekor,
+        dup_commit=dup_commit,
         profile=profile,
         tip_quorum=tip_quorum,
         registry_path=registry_path,
@@ -638,6 +682,9 @@ def seal_text(
     register: bool | None = None,
     bind_dup_tip: bool = False,
     anchor_ots: bool = False,
+    anchor_tsa: bool = False,
+    anchor_rekor: bool = False,
+    dup_commit: bool = False,
     profile: str = PROFILE_LOCAL,
     tip_quorum: int = 2,
     registry_path: Path | None = None,
@@ -703,6 +750,9 @@ def seal_text(
         register=register,
         bind_dup_tip=bind_dup_tip,
         anchor_ots=anchor_ots,
+        anchor_tsa=anchor_tsa,
+        anchor_rekor=anchor_rekor,
+        dup_commit=dup_commit,
         profile=profile,
         tip_quorum=tip_quorum,
         registry_path=registry_path,

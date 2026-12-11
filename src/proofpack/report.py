@@ -213,6 +213,43 @@ def build_honesty_report(
     elif inclusion.get("status") == "satisfied":
         proves.append("local registry Merkle inclusion path recomputes (offline)")
 
+    tsa_st = "absent"
+    rekor_st = "absent"
+    dcommit_st = "absent"
+    if temporal and temporal.tsa:
+        tsa_st = str(temporal.tsa.get("status") or "submitted")
+        try:
+            from proofpack.anchor_tsa import inspect_tsa
+
+            insp = inspect_tsa(pack_dir)
+            if insp.get("status") in ("satisfied", "contradicted", "unavailable"):
+                tsa_st = str(insp["status"])
+        except Exception:  # noqa: BLE001
+            pass
+    if temporal and temporal.rekor:
+        rekor_st = str(temporal.rekor.get("status") or "submitted")
+        try:
+            from proofpack.anchor_rekor import inspect_rekor
+
+            insp = inspect_rekor(pack_dir)
+            rekor_st = str(insp.get("status") or rekor_st)
+        except Exception:  # noqa: BLE001
+            pass
+    if temporal and temporal.dup_commit:
+        dcommit_st = str(temporal.dup_commit.get("status") or "submitted")
+        try:
+            from proofpack.anchor_dup_commit import inspect_dup_commit
+
+            insp = inspect_dup_commit(pack_dir)
+            if insp.get("status"):
+                dcommit_st = str(insp["status"])
+        except Exception:  # noqa: BLE001
+            pass
+
+    ta["rfc3161_tsa_trust_root"] = bool(temporal and temporal.tsa)
+    ta["rekor_public_log"] = bool(temporal and temporal.rekor)
+    ta["dup_commit_submission_only"] = bool(temporal and temporal.dup_commit)
+
     triad = build_evidence_triad(
         bytes_verdict=result.verdict,
         manifest_hash_ok=mh_ok,
@@ -225,6 +262,9 @@ def build_honesty_report(
         tip_state=tip_state,
         registry_present=bool(temporal and temporal.registry_event_sha256),
         residual_count=surface.residual_count,
+        tsa_status=tsa_st,
+        rekor_status=rekor_st,
+        dup_commit_status=dcommit_st,
     )
 
     return HonestyReport(

@@ -71,6 +71,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Bind observation of local DUP /status tip (mesh :18180 or PROOFPACK_DUP_TIP_URL)",
     )
     seal_p.add_argument(
+        "--anchor-tsa",
+        action="store_true",
+        help="Optional RFC 3161 TSA stamp (PROOFPACK_TSA_URL / FreeTSA) — not required for hybrid",
+    )
+    seal_p.add_argument(
+        "--anchor-rekor",
+        action="store_true",
+        help="Optional public Rekor submit (dedicated ECDSA key) — not required for local/hybrid",
+    )
+    seal_p.add_argument(
+        "--dup-commit",
+        action="store_true",
+        help="Optional POST commitment to PROOFPACK_DUP_COMMIT_URL (L1 intake receipt)",
+    )
+    seal_p.add_argument(
         "--profile",
         choices=list(PROFILES),
         default=PROFILE_LOCAL,
@@ -97,6 +112,19 @@ def _build_parser() -> argparse.ArgumentParser:
     anc_up = sub.add_parser("anchor-upgrade", help="Refresh temporal status from .ots")
     anc_up.add_argument("pack", type=Path)
     anc_up.add_argument("--json", action="store_true")
+
+    anc_tsa = sub.add_parser("anchor-tsa", help="RFC 3161 TSA stamp (optional rail)")
+    anc_tsa.add_argument("pack", type=Path)
+    anc_tsa.add_argument("--json", action="store_true")
+
+    anc_rek = sub.add_parser("anchor-rekor", help="Submit commitment to public Rekor (optional)")
+    anc_rek.add_argument("pack", type=Path)
+    anc_rek.add_argument("--json", action="store_true")
+
+    anc_dc = sub.add_parser("dup-commit", help="POST commitment to PROOFPACK_DUP_COMMIT_URL")
+    anc_dc.add_argument("pack", type=Path)
+    anc_dc.add_argument("--url", type=str, help="Override PROOFPACK_DUP_COMMIT_URL")
+    anc_dc.add_argument("--json", action="store_true")
 
     reg = sub.add_parser("registry", help="Verify local anti-backdate seal registry chain")
     reg.add_argument("--json", action="store_true")
@@ -351,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    anchor_tsa=bool(getattr(args, "anchor_tsa", False)),
+                    anchor_rekor=bool(getattr(args, "anchor_rekor", False)),
+                    dup_commit=bool(getattr(args, "dup_commit", False)),
                     profile=str(args.profile),
                     tip_quorum=int(args.tip_quorum),
                 )
@@ -374,6 +405,9 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    anchor_tsa=bool(getattr(args, "anchor_tsa", False)),
+                    anchor_rekor=bool(getattr(args, "anchor_rekor", False)),
+                    dup_commit=bool(getattr(args, "dup_commit", False)),
                     profile=str(args.profile),
                     tip_quorum=int(args.tip_quorum),
                 )
@@ -398,6 +432,9 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    anchor_tsa=bool(getattr(args, "anchor_tsa", False)),
+                    anchor_rekor=bool(getattr(args, "anchor_rekor", False)),
+                    dup_commit=bool(getattr(args, "dup_commit", False)),
                     profile=str(args.profile),
                     tip_quorum=int(args.tip_quorum),
                 )
@@ -422,6 +459,9 @@ def main(argv: list[str] | None = None) -> int:
                     allow_replace=bool(args.allow_replace),
                     bind_dup_tip=bool(args.bind_dup_tip),
                     anchor_ots=bool(args.anchor_ots),
+                    anchor_tsa=bool(getattr(args, "anchor_tsa", False)),
+                    anchor_rekor=bool(getattr(args, "anchor_rekor", False)),
+                    dup_commit=bool(getattr(args, "dup_commit", False)),
                     profile=str(args.profile),
                     tip_quorum=int(args.tip_quorum),
                 )
@@ -457,6 +497,54 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(state.to_dict(), indent=2, ensure_ascii=False) if args.json else (
             f"ANCHOR-UPGRADE {state.anchor_status} height={state.ots_bitcoin_height}"
         ))
+        return 0
+
+    if args.cmd == "anchor-tsa":
+        from proofpack.anchor_tsa import TsaError, stamp_pack_tsa
+
+        try:
+            state = stamp_pack_tsa(args.pack)
+        except TsaError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        print(
+            json.dumps(state.to_dict(), indent=2, ensure_ascii=False)
+            if args.json
+            else f"ANCHOR-TSA {(state.tsa or {}).get('status')} url={(state.tsa or {}).get('url')}"
+        )
+        return 0
+
+    if args.cmd == "anchor-rekor":
+        from proofpack.anchor_rekor import RekorError, stamp_pack_rekor
+
+        try:
+            state = stamp_pack_rekor(args.pack)
+        except RekorError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        print(
+            json.dumps(state.to_dict(), indent=2, ensure_ascii=False)
+            if args.json
+            else f"ANCHOR-REKOR {(state.rekor or {}).get('status')} idx={(state.rekor or {}).get('log_index')}"
+        )
+        return 0
+
+    if args.cmd == "dup-commit":
+        from proofpack.anchor_dup_commit import DupCommitError, stamp_pack_dup_commit
+
+        try:
+            state = stamp_pack_dup_commit(args.pack, url=getattr(args, "url", None))
+        except DupCommitError as exc:
+            print(f"REFUSE: {exc}", file=sys.stderr)
+            return 2
+        print(
+            json.dumps(state.to_dict(), indent=2, ensure_ascii=False)
+            if args.json
+            else (
+                f"DUP-COMMIT {(state.dup_commit or {}).get('status')} "
+                f"tx={(state.dup_commit or {}).get('tx_ref')}"
+            )
+        )
         return 0
 
     if args.cmd == "registry":

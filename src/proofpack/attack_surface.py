@@ -313,6 +313,34 @@ def build_attack_surface(
             mitigated_by="multiple --witness-key-dir + verify --witness-threshold N --witness-allowlist",
         )
 
+    if temporal is None or not temporal.tsa:
+        _add(
+            threats,
+            id="no_rfc3161_tsa_rail",
+            severity="temporal",
+            adversary_can="rely on a single time story (clock/OTS) without a TSA rail that fails differently",
+            because="no RFC 3161 receipt",
+            mitigated_by="--anchor-tsa / proofpack anchor-tsa (trusts TSA key — not OTS)",
+        )
+    if temporal is None or not temporal.rekor:
+        _add(
+            threats,
+            id="no_public_transparency_log",
+            severity="operational",
+            adversary_can="keep the seal invisible to public monitors (local-only story)",
+            because="no Rekor entry",
+            mitigated_by="--anchor-rekor (optional; dedicated ECDSA key; not Ed25519 seal key)",
+        )
+    if temporal is None or not temporal.dup_commit:
+        _add(
+            threats,
+            id="no_l1_commit_submission",
+            severity="operational",
+            adversary_can="never submit commitment.bin to DUP L1 intake",
+            because="no dup_commit receipt",
+            mitigated_by="PROOFPACK_DUP_COMMIT_URL + --dup-commit (receipt≠finality)",
+        )
+
     threats.sort(key=lambda t: (_severity_rank(t.severity), t.id))
     surface = AttackSurface(
         residual_count=len(threats),

@@ -1,0 +1,103 @@
+"""v0.8 optional deferred rails: TSA / Rekor / DUP commit client (mocked network)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from proofpack.anchor_dup_commit import build_commit_payload, stamp_pack_dup_commit
+from proofpack.anchor_rekor import build_hashedrekord_request, ensure_rekor_ecdsa_key, _sign_digest
+from proofpack.anchor_tsa import build_timestamp_query, stamp_pack_tsa
+from proofpack.seal import seal_path
+from proofpack.temporal import load_temporal
+
+
+def test_build_timestamp_query_der():
+    digest = b"\x11" * 32
+    q = build_timestamp_query(digest, nonce=12345, cert_req=True)
+    assert q[0] == 0x30
+    assert len(q) > 40
+
+
+def test_stamp_tsa_mocked(tmp_path: Path, monkeypatch):
+    f = tmp_path / "a.txt"
+    f.write_text("tsa\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "a.proofpack", journal=False, register=False, close=True)
+
+    def fake_submit(query, *, url=None, timeout=20.0):
+        assert query[0] == 0x30
+        # Minimal fake SEQUENCE response
+        return b"\x30\x03\x02\x01\x00"
+
+    monkeypatch.setattr("proofpack.anchor_tsa.submit_timestamp_query", fake_submit)
+    monkeypatch.setattr("proofpack.anchor_tsa.openssl_bin", lambda: None)
+    state = stamp_pack_tsa(r.pack_dir, url="https://example.test/tsr")
+    assert state.tsa is not None
+    assert state.tsa["status"] == "submitted"
+    assert (r.pack_dir / "commitment.tsr").is_file()
+    assert (r.pack_dir / "tsa_meta.json").is_file()
+
+
+def test_rekor_request_shape(tmp_path: Path):
+    ensure_rekor_ecdsa_key(key_dir=tmp_path / "keys", force=True)
+    digest = b"\x22" * 32
+    sig, pub = _sign_digest(digest, key_dir=tmp_path / "keys")
+    body = build_hashedrekord_request(digest, sig, pub)
+    assert "hashedRekordRequestV002" in body
+    assert body["hashedRekordRequestV002"]["signature"]["verifier"]["keyDetails"] == (
+        "PKIX_ECDSA_P256_SHA_256"
+    )
+
+
+def test_stamp_rekor_mocked(tmp_path: Path, monkeypatch):
+    f = tmp_path / "b.txt"
+    f.write_text("rekor\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "b.proofpack", journal=False, register=False, close=True)
+
+    def fake_submit(body, *, url=None, timeout=30.0):
+        return {
+            "logIndex": 42,
+            "verification": {"inclusionProof": {"logIndex": 42, "treeSize": 100, "hashes": []}},
+        }
+
+    monkeypatch.setattr("proofpack.anchor_rekor.submit_rekor", fake_submit)
+    from proofpack.anchor_rekor import stamp_pack_rekor
+
+    state = stamp_pack_rekor(r.pack_dir, key_dir=tmp_path / "rk", url="https://rekor.test/api/v2/log/entries")
+    assert state.rekor is not None
+    assert state.rekor["log_index"] == 42
+    assert (r.pack_dir / "rekor_entry.json").is_file()
+
+
+def test_dup_commit_mocked(tmp_path: Path, monkeypatch):
+    f = tmp_path / "c.txt"
+    f.write_text("commit\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "c.proofpack", journal=False, register=False, close=True)
+    temporal = load_temporal(r.pack_dir)
+    assert temporal is not None
+    payload = build_commit_payload(temporal)
+    assert payload["commitment_sha256"] == temporal.commitment_sha256
+
+    def fake_submit(payload, *, url, timeout=20.0):
+        return {"ok": True, "tx_ref": "0xabc", "height": 7}
+
+    monkeypatch.setattr("proofpack.anchor_dup_commit.submit_dup_commit", fake_submit)
+    state = stamp_pack_dup_commit(r.pack_dir, url="http://127.0.0.1:9/commit")
+    assert state.dup_commit is not None
+    assert state.dup_commit["tx_ref"] == "0xabc"
+    receipt = json.loads((r.pack_dir / "dup_commit_receipt.json").read_text(encoding="utf-8"))
+    assert receipt["response"]["ok"] is True
+
+
+def test_dup_commit_refuses_without_url(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("PROOFPACK_DUP_COMMIT_URL", raising=False)
+    f = tmp_path / "d.txt"
+    f.write_text("x\n", encoding="utf-8")
+    r = seal_path(f, out=tmp_path / "d.proofpack", journal=False, register=False, close=True)
+    from proofpack.anchor_dup_commit import DupCommitError
+
+    try:
+        stamp_pack_dup_commit(r.pack_dir)
+        assert False, "expected refuse"
+    except DupCommitError as exc:
+        assert "PROOFPACK_DUP_COMMIT_URL" in str(exc)

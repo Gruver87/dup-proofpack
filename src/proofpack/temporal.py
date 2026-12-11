@@ -73,9 +73,15 @@ class TemporalState:
     registry_event_sha256: str | None = None
     receipts: list[ExternalReceipt] = field(default_factory=list)
     hybrid_external_ok: bool | None = None
+    tsa: dict[str, Any] | None = None
+    rekor: dict[str, Any] | None = None
+    dup_commit: dict[str, Any] | None = None
     notes: str = (
         "sealed_at in manifest is a local clock claim. "
         "Only anchored OpenTimestamps (Bitcoin attestation) is external time evidence. "
+        "RFC 3161 TSA is a separate trust root (TSA key) — optional, fails differently from OTS. "
+        "Rekor is optional public transparency — not required for local. "
+        "dup_commit is an L1 submission receipt client — not on-chain by itself. "
         "Registry prevents local backdate stories for the same content. "
         "DUP tip bind is an observation, not a chain endorsement. "
         "profile=hybrid requires successful external submit (OTS) + tip quorum."
@@ -145,6 +151,9 @@ def load_temporal(pack_dir: Path) -> TemporalState | None:
         registry_event_sha256=data.get("registry_event_sha256"),
         receipts=receipts,
         hybrid_external_ok=data.get("hybrid_external_ok"),
+        tsa=data.get("tsa") if isinstance(data.get("tsa"), dict) else None,
+        rekor=data.get("rekor") if isinstance(data.get("rekor"), dict) else None,
+        dup_commit=data.get("dup_commit") if isinstance(data.get("dup_commit"), dict) else None,
         notes=str(data.get("notes") or TemporalState.__dataclass_fields__["notes"].default),
     )
 
