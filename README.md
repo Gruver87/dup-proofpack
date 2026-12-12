@@ -27,6 +27,8 @@ Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.4**
 
 Flagship trailer (EN/RU, 1080p, Media QA `hard_fails=0`) rendered by [`dup-presenter`](https://github.com/Gruver87/dup-presenter):  
 [**`media-dup-proofpack-cinema`**](https://github.com/Gruver87/dup-presenter/releases/tag/media-dup-proofpack-cinema) · decks `dup-proofpack-cinema-en` / `-ru`.  
+
+Longer Hole-Map cut (EN, `152.5 s`): [**`media-dup-proofpack-imax`**](https://github.com/Gruver87/dup-presenter/releases/tag/media-dup-proofpack-imax).  
 **Honesty:** trailer ≠ PASS ≠ authentic ≠ soak. Optional seal after render: [`docs/PRESENTER_BRIDGE.md`](docs/PRESENTER_BRIDGE.md).
 
 ---
