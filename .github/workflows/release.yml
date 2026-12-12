@@ -111,11 +111,23 @@ jobs:
           MD
           # Fix leading indentation from the heredoc block above
           sed -i 's/^          //' /tmp/release_notes.md
-          gh release create "$TAG" \
-            dist/*.whl \
-            dist/*.tar.gz \
-            release_honesty/release_honesty.predicate.json \
-            release_honesty/release_honesty.intoto.json \
-            release_honesty/release_artifact_digests.json \
-            --title "$TAG" \
-            --notes-file /tmp/release_notes.md
+          # Tag push may already have a notes-only release; create or upload.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist/*.whl \
+              dist/*.tar.gz \
+              release_honesty/release_honesty.predicate.json \
+              release_honesty/release_honesty.intoto.json \
+              release_honesty/release_artifact_digests.json \
+              --clobber
+            gh release edit "$TAG" --notes-file /tmp/release_notes.md
+          else
+            gh release create "$TAG" \
+              dist/*.whl \
+              dist/*.tar.gz \
+              release_honesty/release_honesty.predicate.json \
+              release_honesty/release_honesty.intoto.json \
+              release_honesty/release_artifact_digests.json \
+              --title "$TAG" \
+              --notes-file /tmp/release_notes.md
+          fi
