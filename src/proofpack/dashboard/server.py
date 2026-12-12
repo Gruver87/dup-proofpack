@@ -36,6 +36,17 @@ def _seal_payload(body: dict) -> tuple[dict, int]:
         return {"ok": False, "error": "path required", "error_en": "path required"}, 400
     if not isinstance(claims, list) or not isinstance(steps, list):
         return {"ok": False, "error": "claims/steps must be lists"}, 400
+    # Match MCP write gate: real seal needs explicit confirm_write is True (F03).
+    if not dry_run and body.get("confirm_write") is not True:
+        return {
+            "ok": False,
+            "error": (
+                "refuse: confirm_write must be true (boolean) to write a pack "
+                "(dry_run=true for preview). Not PASS."
+            ),
+            "note_ru": "Нужен confirm_write=true для записи на диск.",
+            "note_en": "confirm_write=true required to write a pack.",
+        }, 400
     out = body.get("out")
     try:
         result = seal_path(
@@ -280,6 +291,29 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
+        if parsed.path == "/api/seal":
+            ctype_in = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ctype_in and ctype_in != "application/json":
+                status, payload, ctype_out = _json_bytes(
+                    {
+                        "ok": False,
+                        "error": "refuse: Content-Type must be application/json",
+                    },
+                    415,
+                )
+                self._send(status, payload, ctype_out)
+                return
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin and not (
+                origin.startswith("http://127.0.0.1:")
+                or origin.startswith("http://localhost:")
+            ):
+                status, payload, ctype_out = _json_bytes(
+                    {"ok": False, "error": "refuse: Origin not allowed for /api/seal"},
+                    403,
+                )
+                self._send(status, payload, ctype_out)
+                return
         try:
             body = self._read_json()
         except (ValueError, json.JSONDecodeError) as exc:

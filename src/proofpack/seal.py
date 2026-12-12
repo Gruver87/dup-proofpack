@@ -70,8 +70,9 @@ class SealResult:
 def _refuse_overwrite(pack: Path, *, allow_replace: bool) -> None:
     """Refuse rewrite of an existing sealed or aborted pack.
 
-    Called from ``_finish`` after embed may have copied content into ``pack``,
-    so a non-empty directory alone is not a refuse signal.
+    Must run **before** any mkdir / embed copy / text write so a refused
+    re-seal cannot clobber prior evidence bytes. A non-empty directory alone
+    (no manifest / ABORTED) is not a refuse signal.
     """
     man = manifest_path(pack)
     aborted = pack / "ABORTED.json"
@@ -82,6 +83,17 @@ def _refuse_overwrite(pack: Path, *, allow_replace: bool) -> None:
             f"refuse: pack already exists (anti-rewrite): {pack}. "
             "Choose a new -o path, use --prev lineage, or pass --allow-replace "
             "(replace destroys prior local evidence — not recommended)."
+        )
+
+
+def _require_hybrid_tip_quorum(profile: str, tip_quorum: int) -> None:
+    """Hybrid advertises OTS + DUP tip 2-of-3 — refuse silent quorum downgrade."""
+    if normalize_profile(profile) != PROFILE_HYBRID:
+        return
+    if int(tip_quorum) < 2:
+        raise SealError(
+            "refuse: hybrid requires tip_quorum>=2 "
+            f"(got {tip_quorum}; 1-of-N would paint a weak tip green)."
         )
 
 
@@ -155,6 +167,7 @@ def _finish(
     if profile == PROFILE_HYBRID:
         anchor_ots = True
         bind_dup_tip = True
+    _require_hybrid_tip_quorum(profile, tip_quorum)
 
     if manifest.files:
         manifest.files_merkle_root = merkle_root_hex(manifest.files)
@@ -221,7 +234,10 @@ def _finish(
         try:
             from proofpack.anchor_dup import fetch_dup_tip, tip_receipts
 
-            q = tip_quorum if profile == PROFILE_HYBRID or tip_quorum > 1 else 1
+            if normalize_profile(profile) == PROFILE_HYBRID:
+                q = max(2, int(tip_quorum))
+            else:
+                q = tip_quorum if tip_quorum > 1 else 1
             temporal.dup_tip = fetch_dup_tip(quorum=q)
             temporal.receipts.extend(tip_receipts(temporal.dup_tip))
             save_temporal(pack, temporal)
@@ -483,8 +499,13 @@ def seal_path(
             witness_key_dir=witness_key_dir,
             make_zip=False,
             journal=False,
+            profile=profile,
+            tip_quorum=tip_quorum,
         )
 
+    # Anti-rewrite before any disk mutation (F01).
+    _refuse_overwrite(pack, allow_replace=allow_replace)
+    _require_hybrid_tip_quorum(profile, tip_quorum)
     pack.mkdir(parents=True, exist_ok=True)
     if embed:
         try:
@@ -619,8 +640,13 @@ def seal_paths(
             witness_key_dir=witness_key_dir,
             make_zip=False,
             journal=False,
+            profile=profile,
+            tip_quorum=tip_quorum,
         )
 
+    # Anti-rewrite before any disk mutation (F01).
+    _refuse_overwrite(out, allow_replace=allow_replace)
+    _require_hybrid_tip_quorum(profile, tip_quorum)
     out.mkdir(parents=True, exist_ok=True)
     if embed:
         for p in resolved:
@@ -792,8 +818,13 @@ def seal_text(
             witness_key_dir=witness_key_dir,
             make_zip=False,
             journal=False,
+            profile=profile,
+            tip_quorum=tip_quorum,
         )
 
+    # Anti-rewrite before any disk mutation (F01).
+    _refuse_overwrite(out, allow_replace=allow_replace)
+    _require_hybrid_tip_quorum(profile, tip_quorum)
     out.mkdir(parents=True, exist_ok=True)
     (out / name).write_text(text, encoding="utf-8")
     return _finish(

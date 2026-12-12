@@ -20,7 +20,7 @@ after a green check. It refuses fake “all clear” grades.
 
 > Not C2PA. Not “authentic”. Not PASS. Not SLSA theatre.
 
-Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.4**
+Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.5**
 
 ### Cinema (Presenter)
 

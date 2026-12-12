@@ -44,7 +44,14 @@ def test_cli_share(tmp_path, capsys):
 def test_api_seal_verify(tmp_path):
     src = tmp_path / "a.txt"
     src.write_text("api\n", encoding="utf-8")
-    body, code = _seal_payload({"path": str(src), "dry_run": False, "claims": ["k=v"]})
+    body, code = _seal_payload(
+        {
+            "path": str(src),
+            "dry_run": False,
+            "confirm_write": True,
+            "claims": ["k=v"],
+        }
+    )
     assert code == 200 and body["ok"] is True
     body2, code2 = _verify_payload({"pack": body["pack_dir"]})
     assert code2 == 200 and body2["ok"] is True

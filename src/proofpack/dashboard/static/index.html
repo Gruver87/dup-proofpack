@@ -384,6 +384,7 @@
         body: JSON.stringify({
           path: path,
           dry_run: !!dry,
+          confirm_write: dry ? false : true,
           claims: lines("claims"),
           steps: lines("steps"),
           preset: preset || null,

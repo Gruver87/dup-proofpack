@@ -1,4 +1,4 @@
-"""Honesty fixes — policy thresholds, abort marker, MCP schema."""
+"""Honesty fixes — policy thresholds, abort marker, MCP schema, F01–F03."""
 
 from __future__ import annotations
 
@@ -7,10 +7,17 @@ from pathlib import Path
 
 import pytest
 
+from proofpack.dashboard.server import _seal_payload
 from proofpack.mcp_server import TOOLS
 from proofpack.paths import find_pack_manifest
 from proofpack.policy_gate import PolicyGateError, normalize_operator_policy
-from proofpack.seal import PROFILE_HYBRID, SealError, _abort_hybrid_pack, seal_path
+from proofpack.seal import (
+    PROFILE_HYBRID,
+    SealError,
+    _abort_hybrid_pack,
+    seal_path,
+    seal_text,
+)
 
 
 def test_policy_refuses_witness_without_threshold():
@@ -86,3 +93,62 @@ def test_mcp_verify_exposes_honesty_fields():
     props = tool["outputSchema"]["properties"]
     assert "residual_count" in props
     assert "does_not_prove" in props
+
+
+def test_f01_refused_reseal_does_not_clobber_text(tmp_path: Path):
+    pack = tmp_path / "P"
+    seal_text("AAA", name="doc.txt", out=pack, journal=False)
+    assert (pack / "doc.txt").read_text(encoding="utf-8") == "AAA"
+    with pytest.raises(SealError, match="anti-rewrite"):
+        seal_text("BBB-OVERWRITE", name="doc.txt", out=pack, journal=False)
+    assert (pack / "doc.txt").read_text(encoding="utf-8") == "AAA"
+
+
+def test_f01_refused_reseal_does_not_clobber_embed(tmp_path: Path):
+    src = tmp_path / "a.txt"
+    src.write_text("FIRST", encoding="utf-8")
+    pack = tmp_path / "P"
+    seal_path(src, out=pack, embed=True, journal=False)
+    assert (pack / "a.txt").read_text(encoding="utf-8") == "FIRST"
+    src.write_text("TAMPERED-SOURCE", encoding="utf-8")
+    with pytest.raises(SealError, match="anti-rewrite"):
+        seal_path(src, out=pack, embed=True, journal=False)
+    assert (pack / "a.txt").read_text(encoding="utf-8") == "FIRST"
+
+
+def test_f02_hybrid_refuses_tip_quorum_one(tmp_path: Path):
+    src = tmp_path / "h.txt"
+    src.write_text("hybrid\n", encoding="utf-8")
+    with pytest.raises(SealError, match="tip_quorum>=2"):
+        seal_path(
+            src,
+            out=tmp_path / "H.proofpack",
+            journal=False,
+            dry_run=True,
+            profile=PROFILE_HYBRID,
+            tip_quorum=1,
+        )
+
+
+def test_f03_dashboard_seal_requires_confirm_write(tmp_path: Path):
+    src = tmp_path / "d.txt"
+    src.write_text("dash\n", encoding="utf-8")
+    refused, code = _seal_payload({"path": str(src), "dry_run": False})
+    assert code == 400
+    assert refused["ok"] is False
+    assert "confirm_write" in refused["error"]
+    preview, pcode = _seal_payload({"path": str(src), "dry_run": True})
+    assert pcode == 200
+    assert preview["ok"] is True
+    assert preview["dry_run"] is True
+    sealed, scode = _seal_payload(
+        {
+            "path": str(src),
+            "out": str(tmp_path / "D.proofpack"),
+            "dry_run": False,
+            "confirm_write": True,
+        }
+    )
+    assert scode == 200
+    assert sealed["ok"] is True
+    assert sealed["dry_run"] is False

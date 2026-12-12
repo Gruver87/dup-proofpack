@@ -3,7 +3,7 @@
   "name": "io.github.Gruver87/dup-proofpack",
   "title": "DUP ProofPack",
   "description": "Fail-closed content seal MCP (RAS, scorecard, policy gate, lineage). Not C2PA. Not PASS. DUP Labs.",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "repository": {
     "url": "https://github.com/Gruver87/dup-proofpack",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "dup-proofpack",
-      "version": "0.9.4",
+      "version": "0.9.5",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
