@@ -11,7 +11,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Release](https://img.shields.io/github/v/release/Gruver87/dup-proofpack?include_prereleases)](https://github.com/Gruver87/dup-proofpack/releases)
 [![PyPI](https://img.shields.io/pypi/v/dup-proofpack.svg)](https://pypi.org/project/dup-proofpack/)
-[![Glama MCP](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
+[![DUP ProofPack MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/score.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
+[![DUP ProofPack MCP server – card on Glama](https://glama.ai/mcp/servers/Gruver87/dup-proofpack/badges/card.svg)](https://glama.ai/mcp/servers/Gruver87/dup-proofpack)
 
 **DUP ProofPack** is a cryptographic seal for files and AI-agent logs: it records
 what was hashed and signed, and **honestly lists what an attacker can still claim**
