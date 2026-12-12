@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ProofPack — console 0.3.0</title>
+  <title>ProofPack — console 0.9.4</title>
   <style>
     :root {
       --bg: #10151c; --panel: #1a222c; --panel2: #232d3a; --text: #e8eef4;
       --muted: #8b9bb0; --accent: #3d9cf0; --ok: #3ecf8e; --warn: #f0b429;
       --danger: #f07178; --line: #2c3a4a; --font: "Segoe UI", system-ui, sans-serif;
+      --checked: #67e8f9; --unknown: #6b7280;
     }
     * { box-sizing: border-box; }
     body {
@@ -59,9 +60,32 @@
       max-width: min(420px, 90vw);
     }
     #toast.on { display: block; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #busybar {
+      display: none; height: 3px; background: linear-gradient(90deg, var(--accent), var(--checked));
+      position: sticky; top: 0; z-index: 50;
+    }
+    #busybar.on { display: block; }
+    .hole-grid { display: grid; gap: 0.75rem; grid-template-columns: 1fr 1fr; }
+    @media (max-width: 720px) { .hole-grid { grid-template-columns: 1fr; } }
+    .hole-col h3 { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    .hole-col ul { margin: 0; padding-left: 1.1rem; font-size: 0.86rem; line-height: 1.45; }
+    .rail-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 0.5rem; }
+    .rail-table th, .rail-table td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .st-satisfied { color: var(--checked); } /* checked ≠ PASS */
+    .st-contradicted { color: var(--danger); }
+    .st-unavailable { color: var(--unknown); }
+    .ras-list { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+    .ras-list li {
+      background: #0b1015; border: 1px solid var(--line); border-radius: 8px;
+      padding: 0.55rem 0.7rem; margin-bottom: 0.4rem; font-size: 0.82rem; line-height: 1.4;
+    }
+    .ras-list .sev { color: var(--warn); font-size: 0.72rem; text-transform: uppercase; }
+    .hole-note { color: var(--muted); font-size: 0.8rem; margin-top: 0.6rem; }
   </style>
 </head>
 <body>
+  <div id="busybar"></div>
   <div id="toast"></div>
   <header>
     <div>
@@ -110,6 +134,33 @@
         <button type="button" onclick="window.PP.refreshJournal()" data-i18n="btn_journal">Обновить журнал</button>
       </div>
     </section>
+    <section class="panel" id="holeMapPanel">
+      <div style="display:flex;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;align-items:baseline;">
+        <div data-i18n="sec_hole" style="color:var(--muted)">Карта дыр (не PASS)</div>
+        <div id="holeCounts" class="sub">—</div>
+      </div>
+      <div id="holeEmpty" class="sub" data-i18n="hole_empty">Сначала Scorecard или Verify — здесь появится карта.</div>
+      <div id="holeBody" style="display:none;">
+        <div class="hole-grid">
+          <div class="hole-col">
+            <h3 data-i18n="hole_proves">Доказывает</h3>
+            <ul id="holeProves"></ul>
+          </div>
+          <div class="hole-col">
+            <h3 data-i18n="hole_does_not">Не доказывает</h3>
+            <ul id="holeDoesNot"></ul>
+          </div>
+        </div>
+        <h3 data-i18n="hole_rails" style="margin:0.9rem 0 0.2rem;font-size:0.85rem;color:var(--muted);">Рельсы (триада)</h3>
+        <table class="rail-table">
+          <thead><tr><th>Rail</th><th>Status</th><th>Detail</th></tr></thead>
+          <tbody id="holeRails"></tbody>
+        </table>
+        <h3 data-i18n="hole_ras" style="margin:0.9rem 0 0.2rem;font-size:0.85rem;color:var(--muted);">still_attackable</h3>
+        <ul class="ras-list" id="holeRas"></ul>
+        <div class="hole-note" data-i18n="hole_note">unavailable ≠ satisfied. Карта дыр ≠ оценка / ≠ PASS.</div>
+      </div>
+    </section>
     <section class="panel">
       <div data-i18n="sec_log" style="margin-bottom:0.5rem;color:var(--muted)">Сессия</div>
       <pre id="log">…</pre>
@@ -145,6 +196,13 @@
         chk_zip: "ZIP",
         sec_log: "Сессия",
         sec_journal: "Журнал на диске",
+        sec_hole: "Карта дыр (не PASS)",
+        hole_empty: "Сначала Scorecard или Verify — здесь появится карта.",
+        hole_proves: "Доказывает",
+        hole_does_not: "Не доказывает",
+        hole_rails: "Рельсы (триада)",
+        hole_ras: "still_attackable",
+        hole_note: "unavailable ≠ satisfied. Карта дыр ≠ оценка / ≠ PASS.",
         ready: "Готово · v0.9.4",
         need_path: "Укажи путь к файлу",
         need_pack: "Укажи путь к пакету или файлу",
@@ -177,6 +235,13 @@
         chk_zip: "ZIP",
         sec_log: "Session",
         sec_journal: "On-disk journal",
+        sec_hole: "Hole map (not PASS)",
+        hole_empty: "Run Scorecard or Verify — the map appears here.",
+        hole_proves: "Proves",
+        hole_does_not: "Does not prove",
+        hole_rails: "Rails (triad)",
+        hole_ras: "still_attackable",
+        hole_note: "unavailable ≠ satisfied. Hole map ≠ score / ≠ PASS.",
         ready: "Ready · v0.9.4",
         need_path: "Enter a file path",
         need_pack: "Enter a pack or file path",
@@ -228,6 +293,17 @@
     function lines(id) {
       return document.getElementById(id).value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
     }
+    var busyCount = 0;
+    function setBusy(on) {
+      busyCount += on ? 1 : -1;
+      if (busyCount < 0) busyCount = 0;
+      var bar = document.getElementById("busybar");
+      if (bar) bar.className = busyCount > 0 ? "on" : "";
+      document.querySelectorAll("header button, main button").forEach(function (b) {
+        if (b.id === "langRu" || b.id === "langEn") return;
+        b.disabled = busyCount > 0;
+      });
+    }
     function api(path, opts) {
       opts = opts || {};
       return fetch(path, opts).then(function (res) {
@@ -237,12 +313,71 @@
         });
       });
     }
+    function renderList(el, items) {
+      el.innerHTML = "";
+      (items || []).forEach(function (x) {
+        var li = document.createElement("li");
+        li.textContent = typeof x === "string" ? x : JSON.stringify(x);
+        el.appendChild(li);
+      });
+      if (!(items || []).length) {
+        var li = document.createElement("li");
+        li.textContent = "—";
+        el.appendChild(li);
+      }
+    }
+    function renderHoleMap(sc) {
+      if (!sc || typeof sc !== "object") return;
+      document.getElementById("holeEmpty").style.display = "none";
+      document.getElementById("holeBody").style.display = "block";
+      var counts = sc.rail_counts || {};
+      document.getElementById("holeCounts").textContent =
+        "sat=" + (counts.satisfied || 0) +
+        " · cont=" + (counts.contradicted || 0) +
+        " · unav=" + (counts.unavailable || 0) +
+        " · ras=" + (sc.residual_count || 0) +
+        " · ≠ PASS";
+      renderList(document.getElementById("holeProves"), sc.proves);
+      renderList(document.getElementById("holeDoesNot"), sc.does_not_prove);
+      var tb = document.getElementById("holeRails");
+      tb.innerHTML = "";
+      var rails = sc.rails || {};
+      Object.keys(rails).sort().forEach(function (name) {
+        var r = rails[name] || {};
+        var st = String(r.status || "unavailable").toLowerCase();
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+          "<td>" + name + "</td>" +
+          "<td class=\"st-" + st + "\">" + st + "</td>" +
+          "<td>" + (r.detail || r.reason || "") + "</td>";
+        tb.appendChild(tr);
+      });
+      var rasEl = document.getElementById("holeRas");
+      rasEl.innerHTML = "";
+      (sc.still_attackable || []).forEach(function (row) {
+        var li = document.createElement("li");
+        var sev = document.createElement("div");
+        sev.className = "sev";
+        sev.textContent = (row.severity || "risk") + " · " + (row.id || "");
+        var body = document.createElement("div");
+        body.textContent = (row.adversary_can || "") + (row.because ? " — " + row.because : "");
+        li.appendChild(sev);
+        li.appendChild(body);
+        rasEl.appendChild(li);
+      });
+      if (!(sc.still_attackable || []).length) {
+        var li = document.createElement("li");
+        li.textContent = "(empty list would be dishonest — unexpected)";
+        rasEl.appendChild(li);
+      }
+    }
     function seal(dry) {
       var path = document.getElementById("path").value.trim();
       if (!path) { flash(t("need_path"), true); return; }
       flash(t("sealing"));
       var preset = document.getElementById("preset").value;
       log("seal dry=" + dry + " " + path);
+      setBusy(true);
       api("/api/seal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -264,13 +399,14 @@
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function verify() {
       var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
       if (!pack) { flash(t("need_pack"), true); return; }
       flash(t("verifying"));
       log("verify " + pack);
+      setBusy(true);
       api("/api/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -282,13 +418,14 @@
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function scorecard() {
       var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
       if (!pack) { flash(t("need_pack"), true); return; }
       flash(t("scorecarding"));
       log("scorecard " + pack);
+      setBusy(true);
       api("/api/scorecard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -301,31 +438,35 @@
             " · sat=" + (counts.satisfied || 0) +
             " cont=" + (counts.contradicted || 0) +
             " unav=" + (counts.unavailable || 0) +
-            " ras=" + (sc.residual_count || 0),
+            " ras=" + (sc.residual_count || 0) +
+            " · ≠ PASS",
           false
         );
-        log(JSON.stringify(sc).slice(0, 1400));
+        renderHoleMap(sc);
+        log("hole map rendered · residual=" + (sc.residual_count || 0));
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function hash() {
       var path = document.getElementById("path").value.trim();
       if (!path) { flash(t("need_path"), true); return; }
       flash(t("hashing"));
+      setBusy(true);
       api("/api/hash?path=" + encodeURIComponent(path)).then(function (d) {
         flash(d.sha256 + " · " + d.size_bytes + " B");
         log(JSON.stringify(d));
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function share() {
       var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
       if (!pack) { flash(t("need_pack"), true); return; }
       flash(t("sharing"));
+      setBusy(true);
       api("/api/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -336,13 +477,14 @@
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function exportHtml() {
       var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
       if (!pack) { flash(t("need_pack"), true); return; }
       flash(t("exporting_html"));
       log("export-html " + pack);
+      setBusy(true);
       api("/api/export-html", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -353,7 +495,7 @@
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
-      });
+      }).finally(function () { setBusy(false); });
     }
     function refreshJournal() {
       api("/api/journal?limit=40").then(function (d) {
