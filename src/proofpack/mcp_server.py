@@ -108,7 +108,7 @@ TOOLS = [
         "title": "Hash file (SHA-256)",
         "description": (
             "Compute SHA-256 and size_bytes of one local file; returns {ok, path, "
-            "sha256, size_bytes}. Call for a quick digest before seal. Not pack "
+            "sha256, size_bytes}. Use for a quick digest before seal. Not pack "
             "integrity (proofpack_verify), not residual hole map (proofpack_redteam), "
             "not rail scorecard (proofpack_scorecard). Read-only; no credentials. "
             "Hash ≠ PASS / ≠ authorship."
@@ -143,7 +143,7 @@ TOOLS = [
         "description": (
             "Verify a ProofPack against the honesty ladder (local integrity; optional "
             "online rails); returns {ok, local_ok, residual_count, does_not_prove,…}. "
-            "Call when you need integrity ok/mismatch for one pack. Not residual "
+            "Use when you need integrity ok/mismatch for one pack. Not residual "
             "attack surface (proofpack_redteam), not rail triad map "
             "(proofpack_scorecard), not operator contract (proofpack_require), not "
             "file digest only (proofpack_hash). Never treat ok as PASS/authorship. "
@@ -265,7 +265,7 @@ TOOLS = [
         "title": "Verify local journal",
         "description": (
             "Verify integrity of the local hash-chained seal journal on this host; "
-            "returns {ok, entries}. Call for operator hygiene of append-only "
+            "returns {ok, entries}. Use for operator hygiene of append-only "
             "history (no parameters). Not a specific pack verify "
             "(proofpack_verify), not RAS (proofpack_redteam), not rail scorecard "
             "(proofpack_scorecard). Not a remote audit log or notarization. "
