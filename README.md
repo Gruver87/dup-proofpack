@@ -54,6 +54,12 @@ can drag the original file and check the SHA-256 — **hash only**, not full ver
 
 Optional: `uvx --from dup-proofpack proofpack mcp` · UI: `proofpack-ui` → http://127.0.0.1:8799/ · [`docs/CONSOLE.md`](docs/CONSOLE.md)
 
+Honesty Console (localhost only). Observed integrity ≠ PASS. `ready` is always false.
+
+| Русский | English |
+|---------|---------|
+| ![пульт RU](docs/console/console-ru.png) | ![console EN](docs/console/console-en.png) |
+
 Wheel install is distribution only — see [`docs/PYPI.md`](docs/PYPI.md) /
 [`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md).
 
