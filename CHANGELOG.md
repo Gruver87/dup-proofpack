@@ -8,6 +8,8 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 Target release: v0.9.8
 
+PyPI OIDC / Release Honesty run: https://github.com/Gruver87/dup-proofpack/actions/runs/49166010239
+
 - **Console kit (ProofPack skills, not Faultline suite):** Open… file dialog,
   pack Folder…, policy Open…, RU/EN/ES/PT/DE chrome, dark/light/system, density,
   world clocks, Help, Scratch map. Loopback ``Host`` + CSRF ``X-ProofPack-Token``
