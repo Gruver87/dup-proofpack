@@ -4,6 +4,13 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+## 0.9.6 — 2026-12-13
+
+Target release: v0.9.6
+
+- **MCP TDQS Presenter-style** — denser Call first / Not X descriptions; `annotations.title`
+  on every tool (Glama TDQS). Behavior unchanged. Not PASS / not soak.
+
 ## 0.9.5 — 2026-12-13
 
 Target release: v0.9.5

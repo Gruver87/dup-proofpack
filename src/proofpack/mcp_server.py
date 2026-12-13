@@ -107,11 +107,14 @@ TOOLS = [
         "name": "proofpack_hash",
         "title": "Hash file (SHA-256)",
         "description": (
-            "Compute SHA-256 and size of one local file. Use for a quick digest before "
-            "seal/verify. Do not use for pack integrity — use proofpack_verify. "
-            "Does not write disk and needs no credentials."
+            "Compute SHA-256 and size_bytes of one local file; returns {ok, path, "
+            "sha256, size_bytes}. Call for a quick digest before seal. Not pack "
+            "integrity (proofpack_verify), not residual hole map (proofpack_redteam), "
+            "not rail scorecard (proofpack_scorecard). Read-only; no credentials. "
+            "Hash ≠ PASS / ≠ authorship."
         ),
         "annotations": {
+            "title": "Hash file (SHA-256)",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
@@ -139,13 +142,15 @@ TOOLS = [
         "title": "Verify pack",
         "description": (
             "Verify a ProofPack against the honesty ladder (local integrity; optional "
-            "online rails). Use when you need ok/mismatch for a pack. For residual "
-            "attack surface after verify use proofpack_redteam; for rail triad map use "
-            "proofpack_scorecard; for operator contract use proofpack_require. "
-            "Never treat ok as PASS/authorship. Online mode may call public networks; "
-            "refuse/unavailable is a valid honest outcome."
+            "online rails); returns {ok, local_ok, residual_count, does_not_prove,…}. "
+            "Call when you need integrity ok/mismatch for one pack. Not residual "
+            "attack surface (proofpack_redteam), not rail triad map "
+            "(proofpack_scorecard), not operator contract (proofpack_require), not "
+            "file digest only (proofpack_hash). Never treat ok as PASS/authorship. "
+            "Online mode may call public networks; refuse/unavailable is honest."
         ),
         "annotations": {
+            "title": "Verify pack",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
@@ -192,6 +197,7 @@ TOOLS = [
             "when you also need temporal_discord / key_status / lineage rails."
         ),
         "annotations": {
+            "title": "Residual Attack Surface (RAS)",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
@@ -223,10 +229,13 @@ TOOLS = [
         "title": "Diff two packs",
         "description": (
             "Compare two ProofPack manifests: same content hash vs divergent claim "
-            "story. Use to audit two seals of related bytes. Not a verify — use "
-            "proofpack_verify per pack first if integrity is unknown. Read-only."
+            "story; returns {ok, same_content, claim_delta}. Use to audit two seals "
+            "of related bytes. Not integrity verify (proofpack_verify per pack "
+            "first if unknown), not RAS hole map (proofpack_redteam), not rail "
+            "scorecard (proofpack_scorecard). Read-only. Diff ≠ PASS."
         ),
         "annotations": {
+            "title": "Diff two packs",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
@@ -255,10 +264,12 @@ TOOLS = [
         "name": "proofpack_journal_verify",
         "title": "Verify local journal",
         "description": (
-            "Verify integrity of the local hash-chained seal journal on this host. "
-            "Use for operator hygiene of append-only history. No parameters. "
-            "Does not verify a specific pack — use proofpack_verify for that. "
-            "Not a remote audit log or notarization."
+            "Verify integrity of the local hash-chained seal journal on this host; "
+            "returns {ok, entries}. Call for operator hygiene of append-only "
+            "history (no parameters). Not a specific pack verify "
+            "(proofpack_verify), not RAS (proofpack_redteam), not rail scorecard "
+            "(proofpack_scorecard). Not a remote audit log or notarization. "
+            "Journal ok ≠ PASS."
         ),
         "annotations": {
             "readOnlyHint": True,
@@ -528,6 +539,24 @@ TOOLS = [
         },
     },
 ]
+
+
+def _normalize_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Presenter/TDQS: annotations.title required; keep top-level title for humans."""
+    out: list[dict[str, Any]] = []
+    for raw in tools:
+        tool = dict(raw)
+        ann = dict(tool.get("annotations") or {})
+        title = str(tool.get("title") or ann.get("title") or "").strip()
+        if title:
+            ann["title"] = title
+            tool["title"] = title
+        tool["annotations"] = ann
+        out.append(tool)
+    return out
+
+
+TOOLS = _normalize_tools(TOOLS)
 
 
 def _ok_text(payload: Any) -> dict:
