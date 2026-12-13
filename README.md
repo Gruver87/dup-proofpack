@@ -22,7 +22,7 @@ after a green check. It refuses fake “all clear” grades.
 
 > Not C2PA. Not “authentic”. Not PASS. Not SLSA theatre.
 
-Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.5**
+Repo: https://github.com/Gruver87/dup-proofpack · **v0.9.8**
 
 ### Cinema (Presenter)
 
@@ -52,7 +52,7 @@ protects, and which risks remain (for example local clock time). Use
 `proofpack export-html ./README.md.proofpack` for a browser page where a recipient
 can drag the original file and check the SHA-256 — **hash only**, not full verify.
 
-Optional: `uvx --from dup-proofpack proofpack mcp` · UI: `proofpack-ui` → http://127.0.0.1:8799/
+Optional: `uvx --from dup-proofpack proofpack mcp` · UI: `proofpack-ui` → http://127.0.0.1:8799/ · [`docs/CONSOLE.md`](docs/CONSOLE.md)
 
 Wheel install is distribution only — see [`docs/PYPI.md`](docs/PYPI.md) /
 [`docs/RELEASE_HONESTY.md`](docs/RELEASE_HONESTY.md).

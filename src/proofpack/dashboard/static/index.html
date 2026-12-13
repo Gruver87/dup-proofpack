@@ -1,37 +1,79 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" translate="no" data-theme="dark" data-density="regular">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ProofPack — console 0.9.4</title>
+  <meta name="google" content="notranslate" />
+  <title>ProofPack — console __PROOFPACK_VERSION__</title>
+  <meta name="dup-proofpack-token" content="__PROOFPACK_TOKEN__" />
+  <meta name="color-scheme" content="dark light" />
   <style>
     :root {
       --bg: #10151c; --panel: #1a222c; --panel2: #232d3a; --text: #e8eef4;
       --muted: #8b9bb0; --accent: #3d9cf0; --ok: #3ecf8e; --warn: #f0b429;
-      --danger: #f07178; --line: #2c3a4a; --font: "Segoe UI", system-ui, sans-serif;
+      --danger: #f07178; --line: #2c3a4a; --input: #0b1015; --btn: #243140;
       --checked: #67e8f9; --unknown: #6b7280;
+    }
+    html[data-theme="light"] {
+      --bg: #f3efe6; --panel: #fffdf8; --panel2: #efe9de; --text: #1b1d22;
+      --muted: #5c5860; --accent: #1565c0; --ok: #0d7a4a; --warn: #8a6200;
+      --danger: #c42348; --line: #d8d2c6; --input: #fff; --btn: #e7e1d4;
+      --checked: #0d7a4a; --unknown: #6b7280;
+    }
+    @media (prefers-color-scheme: light) {
+      html[data-theme="system"] {
+        --bg: #f3efe6; --panel: #fffdf8; --panel2: #efe9de; --text: #1b1d22;
+        --muted: #5c5860; --accent: #1565c0; --ok: #0d7a4a; --warn: #8a6200;
+        --danger: #c42348; --line: #d8d2c6; --input: #fff; --btn: #e7e1d4;
+        --checked: #0d7a4a;
+      }
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; font-family: var(--font); color: var(--text); min-height: 100vh;
+      margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text);
+      min-height: 100vh;
       background: radial-gradient(1000px 500px at 10% -10%, #1a3050 0%, var(--bg) 55%);
     }
+    html[data-theme="light"] body, html[data-theme="system"] body { background: var(--bg); }
+    html[data-density="compact"] body { font-size: 14px; }
     header {
-      padding: 1.25rem 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem;
-      justify-content: space-between; align-items: flex-end;
+      padding: 1.1rem 1.5rem 0.6rem; display: flex; flex-wrap: wrap; gap: 1rem;
+      justify-content: space-between; align-items: flex-start;
     }
-    h1 { margin: 0; font-size: 1.4rem; }
-    .sub { color: var(--muted); margin-top: 0.25rem; font-size: 0.92rem; }
-    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
-    .lang-switch { display: inline-flex; gap: 4px; }
-    .lang-switch button.active { background: var(--accent); color: #041018; font-weight: 700; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); margin-top: 0.25rem; font-size: 0.9rem; }
+    .path-read {
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem;
+      color: var(--accent); word-break: break-all; margin-top: 0.35rem;
+    }
+    .clocks { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .seg { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+    .seg button { padding: 0.3rem 0.5rem; font-size: 0.75rem; font-weight: 700; background: transparent; color: var(--muted); }
+    .seg button.on, .seg button.active { background: var(--accent); color: #041018; }
+    html[data-theme="light"] .seg button.on, html[data-theme="light"] .seg button.active { color: #fff; }
     button {
-      border: 0; border-radius: 8px; padding: 0.55rem 0.9rem; font: inherit;
-      cursor: pointer; background: var(--panel2); color: var(--text);
+      border: 0; border-radius: 8px; padding: 0.5rem 0.85rem; font: inherit;
+      cursor: pointer; background: var(--btn); color: var(--text);
     }
     button.primary { background: var(--accent); color: #041018; font-weight: 600; }
     button.ok { background: var(--ok); color: #062416; font-weight: 600; }
-    main { padding: 0 1.5rem 2rem; display: grid; gap: 1rem; max-width: 920px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .toolbar { width: 100%; display: flex; flex-direction: column; gap: 0.45rem; }
+    .tb-group {
+      display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;
+      padding: 0.45rem 0.55rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    }
+    .tb-label {
+      font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em;
+      margin-right: 0.25rem; min-width: 4.2rem;
+    }
+    .help {
+      display: none; margin: 0.4rem 1.5rem 0; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 12px; padding: 0.9rem 1rem; font-size: 0.88rem; line-height: 1.45;
+    }
+    .help.open { display: block; }
+    .help ol { margin: 0.4rem 0 0 1.1rem; padding: 0; }
+    main { padding: 0.75rem 1.5rem 2rem; display: grid; gap: 1rem; max-width: 960px; }
     .banner {
       background: #1e3a2f; border: 1px solid #2f6b52; color: #c8f0dc;
       border-radius: 10px; padding: 0.75rem 1rem; line-height: 1.45;
@@ -43,15 +85,17 @@
     label { display: block; color: var(--muted); font-size: 0.8rem; margin: 0.6rem 0 0.25rem; }
     input, textarea, select {
       width: 100%; border-radius: 8px; border: 1px solid var(--line);
-      background: #0b1015; color: var(--text); padding: 0.55rem 0.7rem; font: inherit;
+      background: var(--input); color: var(--text); padding: 0.55rem 0.7rem; font: inherit;
     }
     textarea { min-height: 64px; resize: vertical; }
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; align-items: center; }
+    .path-row { display: flex; gap: 0.5rem; align-items: center; }
+    .path-row input { flex: 1; }
     .chk { display: inline-flex; gap: 0.4rem; align-items: center; color: var(--muted); font-size: 0.9rem; }
     .chk input { width: auto; }
     #log, #journal {
       font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem;
-      white-space: pre-wrap; max-height: 220px; overflow: auto; background: #0b1015;
+      white-space: pre-wrap; max-height: 220px; overflow: auto; background: var(--input);
       margin: 0; padding: 0.75rem; color: #9fb2c7; border-radius: 8px;
     }
     #toast {
@@ -60,7 +104,6 @@
       max-width: min(420px, 90vw);
     }
     #toast.on { display: block; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
     #busybar {
       display: none; height: 3px; background: linear-gradient(90deg, var(--accent), var(--checked));
       position: sticky; top: 0; z-index: 50;
@@ -72,16 +115,17 @@
     .hole-col ul { margin: 0; padding-left: 1.1rem; font-size: 0.86rem; line-height: 1.45; }
     .rail-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 0.5rem; }
     .rail-table th, .rail-table td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-    .st-satisfied { color: var(--checked); } /* checked ≠ PASS */
+    .st-satisfied { color: var(--checked); }
     .st-contradicted { color: var(--danger); }
     .st-unavailable { color: var(--unknown); }
     .ras-list { margin: 0.5rem 0 0; padding: 0; list-style: none; }
     .ras-list li {
-      background: #0b1015; border: 1px solid var(--line); border-radius: 8px;
+      background: var(--input); border: 1px solid var(--line); border-radius: 8px;
       padding: 0.55rem 0.7rem; margin-bottom: 0.4rem; font-size: 0.82rem; line-height: 1.4;
     }
     .ras-list .sev { color: var(--warn); font-size: 0.72rem; text-transform: uppercase; }
     .hole-note { color: var(--muted); font-size: 0.8rem; margin-top: 0.6rem; }
+    .pill { display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; border: 1px solid var(--line); color: var(--muted); }
   </style>
 </head>
 <body>
@@ -89,29 +133,73 @@
   <div id="toast"></div>
   <header>
     <div>
-      <h1>ProofPack — <span data-i18n="title_console">консоль</span> <span style="color:#8b9bb0;font-size:0.85rem">v0.9.4</span></h1>
-      <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.</div>
+      <h1>ProofPack — <span data-i18n="title_console">консоль</span>
+        <span id="verLabel" style="color:var(--muted);font-size:0.85rem">v__PROOFPACK_VERSION__</span>
+      </h1>
+      <div class="sub" data-i18n="subtitle">Локальный seal: SHA-256 + честные метки. Не authentic / не C2PA. ready всегда false.</div>
       <div id="status" class="sub"></div>
+      <div id="pathRead" class="path-read">—</div>
+      <div id="scratchLine" class="sub"></div>
     </div>
-    <div class="actions">
-      <div class="lang-switch" role="group" aria-label="Language">
-        <button type="button" id="langRu" data-lang="ru">RU</button>
-        <button type="button" id="langEn" data-lang="en">EN</button>
+    <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+      <span id="clocks" class="clocks"></span>
+      <span id="healthPill" class="pill">ready=false</span>
+      <div class="seg lang-toggle" role="group" aria-label="Language">
+        <button type="button" data-lang="ru">RU</button>
+        <button type="button" data-lang="en">EN</button>
+        <button type="button" data-lang="es">ES</button>
+        <button type="button" data-lang="pt">PT</button>
+        <button type="button" data-lang="de">DE</button>
       </div>
-      <button type="button" class="primary" onclick="window.PP.seal(false)" data-i18n="btn_seal">Запечатать</button>
-      <button type="button" onclick="window.PP.seal(true)" data-i18n="btn_preview">Превью</button>
-      <button type="button" class="ok" onclick="window.PP.verify()" data-i18n="btn_verify">Проверить</button>
-      <button type="button" onclick="window.PP.scorecard()" data-i18n="btn_scorecard">Scorecard</button>
-      <button type="button" onclick="window.PP.exportHtml()" data-i18n="btn_export_html">HTML получателю</button>
+      <div class="seg" role="group" aria-label="Theme">
+        <button type="button" data-theme-set="dark" data-i18n="th_dark">Тёмная</button>
+        <button type="button" data-theme-set="light" data-i18n="th_light">Светлая</button>
+        <button type="button" data-theme-set="system" data-i18n="th_sys">Система</button>
+      </div>
+      <div class="seg" role="group" aria-label="Density">
+        <button type="button" data-den="regular" data-i18n="den_reg">Обычная</button>
+        <button type="button" data-den="compact" data-i18n="den_cmp">Компакт</button>
+      </div>
+      <button type="button" id="btnHelp" onclick="toggleHelp()" data-i18n="btn_help">Инструкция</button>
+    </div>
+    <div class="toolbar">
+      <div class="tb-group">
+        <span class="tb-label" data-i18n="grp_seal">Seal</span>
+        <button type="button" class="primary" onclick="window.PP.seal(false)" data-i18n="btn_seal">Запечатать</button>
+        <button type="button" onclick="window.PP.seal(true)" data-i18n="btn_preview">Превью</button>
+        <button type="button" onclick="window.PP.verify()" data-i18n="btn_verify">Проверить</button>
+        <button type="button" onclick="window.PP.scorecard()" data-i18n="btn_scorecard">Scorecard</button>
+        <button type="button" onclick="window.PP.requireGate()" data-i18n="btn_require">Require</button>
+        <button type="button" onclick="window.PP.exportHtml()" data-i18n="btn_export_html">HTML получателю</button>
+      </div>
+      <div class="tb-group">
+        <span class="tb-label" data-i18n="grp_tools">Tools</span>
+        <button type="button" onclick="window.PP.hash()" data-i18n="btn_hash">Только хеш</button>
+        <button type="button" onclick="window.PP.share()" data-i18n="btn_share">Share card</button>
+        <button type="button" onclick="window.PP.refreshJournal()" data-i18n="btn_journal">Обновить журнал</button>
+        <button type="button" onclick="window.PP.refreshScratch()" data-i18n="btn_scratch">Scratch</button>
+      </div>
     </div>
   </header>
+  <div id="helpPanel" class="help"></div>
   <main>
-    <div class="banner" id="banner" data-i18n="banner">sealed = хеш. claims = самозаявления. signature = только локальный ключ.</div>
+    <div class="banner" id="banner" data-i18n="banner">sealed = хеш. claims = самозаявления. signature = только локальный ключ. contract_met ≠ PASS.</div>
     <section class="panel">
       <label data-i18n="lbl_path">Путь к файлу</label>
-      <input id="path" type="text" placeholder="C:\path\to\file.mp4" />
-      <label data-i18n="lbl_pack">Пакет / manifest (для verify / share)</label>
-      <input id="pack" type="text" placeholder="C:\path\to\file.mp4.proofpack" />
+      <div class="path-row">
+        <input id="path" type="text" placeholder="C:\path\to\file.mp4" />
+        <button type="button" id="btnOpenFile" onclick="window.PP.openFile()" data-i18n="btn_open">Открыть…</button>
+      </div>
+      <label data-i18n="lbl_pack">Пакет / manifest (для verify / share / scorecard)</label>
+      <div class="path-row">
+        <input id="pack" type="text" placeholder="C:\path\to\file.mp4.proofpack" />
+        <button type="button" id="btnOpenPack" onclick="window.PP.openPack()" data-i18n="btn_open_pack">Папка…</button>
+      </div>
+      <label data-i18n="lbl_policy">Policy JSON (для Require)</label>
+      <div class="path-row">
+        <input id="policy" type="text" placeholder="examples\operator_policy.bytes.json" />
+        <button type="button" onclick="window.PP.openPolicy()" data-i18n="btn_open_policy">Открыть…</button>
+      </div>
       <label data-i18n="lbl_preset">Пресет claims</label>
       <select id="preset">
         <option value="">—</option>
@@ -127,11 +215,6 @@
         <label class="chk"><input type="checkbox" id="embed" /> <span data-i18n="chk_embed">Embed копию</span></label>
         <label class="chk"><input type="checkbox" id="sign" /> <span data-i18n="chk_sign">Подписать локально</span></label>
         <label class="chk"><input type="checkbox" id="zip" /> <span data-i18n="chk_zip">ZIP</span></label>
-      </div>
-      <div class="row">
-        <button type="button" onclick="window.PP.hash()" data-i18n="btn_hash">Только хеш</button>
-        <button type="button" onclick="window.PP.share()" data-i18n="btn_share">Share card</button>
-        <button type="button" onclick="window.PP.refreshJournal()" data-i18n="btn_journal">Обновить журнал</button>
       </div>
     </section>
     <section class="panel" id="holeMapPanel">
@@ -173,94 +256,153 @@
   <script>
   (function () {
     "use strict";
+    var TOKEN = (document.querySelector('meta[name="dup-proofpack-token"]') || {}).content || "";
+    var VERSION = "__PROOFPACK_VERSION__";
+    var LANGS = ["ru", "en", "es", "pt", "de"];
     var I18N = {
       ru: {
         title_console: "консоль",
-        subtitle: "Локальный seal: SHA-256 + честные метки. Не «authentic» / не C2PA.",
-        banner: "sealed = хеш. claims = самозаявления. local sign = только ключ на машине.",
-        btn_seal: "Запечатать",
-        btn_preview: "Превью",
-        btn_verify: "Проверить",
-        btn_scorecard: "Scorecard",
-        btn_export_html: "HTML получателю",
-        btn_hash: "Только хеш",
-        btn_share: "Share card",
-        btn_journal: "Обновить журнал",
-        lbl_path: "Путь к файлу",
-        lbl_pack: "Пакет / manifest (для verify / share)",
-        lbl_preset: "Пресет claims",
-        lbl_claims: "Claims (key=value, по одному в строке)",
-        lbl_steps: "Steps (по одному в строке)",
-        chk_embed: "Embed копию",
-        chk_sign: "Подписать локально",
-        chk_zip: "ZIP",
-        sec_log: "Сессия",
-        sec_journal: "Журнал на диске",
-        sec_hole: "Карта дыр (не PASS)",
-        hole_empty: "Сначала Scorecard или Verify — здесь появится карта.",
-        hole_proves: "Доказывает",
-        hole_does_not: "Не доказывает",
-        hole_rails: "Рельсы (триада)",
-        hole_ras: "still_attackable",
+        subtitle: "Локальный seal: SHA-256 + честные метки. Не authentic / не C2PA. ready всегда false.",
+        banner: "sealed = хеш. claims = самозаявления. local sign = только ключ на машине. contract_met ≠ PASS.",
+        btn_seal: "Запечатать", btn_preview: "Превью", btn_verify: "Проверить",
+        btn_scorecard: "Scorecard", btn_require: "Require", btn_export_html: "HTML получателю",
+        btn_hash: "Только хеш", btn_share: "Share card", btn_journal: "Обновить журнал",
+        btn_scratch: "Scratch", btn_open: "Открыть…", btn_open_pack: "Папка…",
+        btn_open_policy: "Открыть…", btn_help: "Инструкция",
+        th_dark: "Тёмная", th_light: "Светлая", th_sys: "Система",
+        den_reg: "Обычная", den_cmp: "Компакт",
+        grp_seal: "Seal", grp_tools: "Tools",
+        lbl_path: "Путь к файлу", lbl_pack: "Пакет / manifest (для verify / share / scorecard)",
+        lbl_policy: "Policy JSON (для Require)", lbl_preset: "Пресет claims",
+        lbl_claims: "Claims (key=value, по одному в строке)", lbl_steps: "Steps (по одному в строке)",
+        chk_embed: "Embed копию", chk_sign: "Подписать локально", chk_zip: "ZIP",
+        sec_log: "Сессия", sec_journal: "Журнал на диске", sec_hole: "Карта дыр (не PASS)",
+        hole_empty: "Сначала Scorecard — здесь появится карта (Verify карту не рисует).",
+        hole_proves: "Доказывает", hole_does_not: "Не доказывает",
+        hole_rails: "Рельсы (триада)", hole_ras: "still_attackable",
         hole_note: "unavailable ≠ satisfied. Карта дыр ≠ оценка / ≠ PASS.",
-        ready: "Готово · v0.9.4",
-        need_path: "Укажи путь к файлу",
-        need_pack: "Укажи путь к пакету или файлу",
-        sealing: "Seal…",
-        verifying: "Verify…",
-        scorecarding: "Scorecard…",
-        exporting_html: "Export HTML…",
-        hashing: "Hash…",
-        sharing: "Share…"
+        status_line: "Консоль · v" + VERSION + " · ready=false · ≠ PASS",
+        need_path: "Укажи путь к файлу", need_pack: "Укажи путь к пакету или файлу",
+        need_policy: "Укажи путь к policy JSON",
+        sealing: "Seal…", verifying: "Verify…", scorecarding: "Scorecard…",
+        requiring: "Require…", exporting_html: "Export HTML…", hashing: "Hash…", sharing: "Share…",
+        help_html: "<strong>ProofPack console</strong> — localhost only · ready=false · never PASS · not soak<ol><li><b>Открыть…</b> — нативный диалог файла (браузер не отдаёт D:\\). На POSIX вставь путь вручную.</li><li>Превью → Запечатать → Проверить / Scorecard / Require.</li><li>Карта дыр — после Scorecard (Verify сам карту не рисует).</li><li>HTML получателю — только browser hash check, не полный verify.</li><li>Scratch — журнал локальный, не DUP_Projects.</li></ol>"
       },
       en: {
         title_console: "console",
-        subtitle: "Local seal: SHA-256 + honest labels. Not “authentic” / not C2PA.",
-        banner: "sealed = hash. claims = self-assertions. local sign = machine key only.",
-        btn_seal: "Seal",
-        btn_preview: "Preview",
-        btn_verify: "Verify",
-        btn_scorecard: "Scorecard",
-        btn_export_html: "Recipient HTML",
-        btn_hash: "Hash only",
-        btn_share: "Share card",
-        btn_journal: "Refresh journal",
-        lbl_path: "File path",
-        lbl_pack: "Pack / manifest (for verify / share)",
-        lbl_preset: "Claims preset",
-        lbl_claims: "Claims (key=value, one per line)",
-        lbl_steps: "Steps (one per line)",
-        chk_embed: "Embed copy",
-        chk_sign: "Sign locally",
-        chk_zip: "ZIP",
-        sec_log: "Session",
-        sec_journal: "On-disk journal",
-        sec_hole: "Hole map (not PASS)",
-        hole_empty: "Run Scorecard or Verify — the map appears here.",
-        hole_proves: "Proves",
-        hole_does_not: "Does not prove",
-        hole_rails: "Rails (triad)",
-        hole_ras: "still_attackable",
+        subtitle: "Local seal: SHA-256 + honest labels. Not authentic / not C2PA. ready always false.",
+        banner: "sealed = hash. claims = self-assertions. local sign = machine key only. contract_met ≠ PASS.",
+        btn_seal: "Seal", btn_preview: "Preview", btn_verify: "Verify",
+        btn_scorecard: "Scorecard", btn_require: "Require", btn_export_html: "Recipient HTML",
+        btn_hash: "Hash only", btn_share: "Share card", btn_journal: "Refresh journal",
+        btn_scratch: "Scratch", btn_open: "Open…", btn_open_pack: "Folder…",
+        btn_open_policy: "Open…", btn_help: "Help",
+        th_dark: "Dark", th_light: "Light", th_sys: "System",
+        den_reg: "Regular", den_cmp: "Compact",
+        grp_seal: "Seal", grp_tools: "Tools",
+        lbl_path: "File path", lbl_pack: "Pack / manifest (for verify / share / scorecard)",
+        lbl_policy: "Policy JSON (for Require)", lbl_preset: "Claims preset",
+        lbl_claims: "Claims (key=value, one per line)", lbl_steps: "Steps (one per line)",
+        chk_embed: "Embed copy", chk_sign: "Sign locally", chk_zip: "ZIP",
+        sec_log: "Session", sec_journal: "On-disk journal", sec_hole: "Hole map (not PASS)",
+        hole_empty: "Run Scorecard — the hole map appears here (Verify does not draw it).",
+        hole_proves: "Proves", hole_does_not: "Does not prove",
+        hole_rails: "Rails (triad)", hole_ras: "still_attackable",
         hole_note: "unavailable ≠ satisfied. Hole map ≠ score / ≠ PASS.",
-        ready: "Ready · v0.9.4",
-        need_path: "Enter a file path",
-        need_pack: "Enter a pack or file path",
-        sealing: "Seal…",
-        verifying: "Verify…",
-        scorecarding: "Scorecard…",
-        exporting_html: "Export HTML…",
-        hashing: "Hash…",
-        sharing: "Share…"
+        status_line: "Console · v" + VERSION + " · ready=false · ≠ PASS",
+        need_path: "Enter a file path", need_pack: "Enter a pack or file path",
+        need_policy: "Enter a policy JSON path",
+        sealing: "Seal…", verifying: "Verify…", scorecarding: "Scorecard…",
+        requiring: "Require…", exporting_html: "Export HTML…", hashing: "Hash…", sharing: "Share…",
+        help_html: "<strong>ProofPack console</strong> — localhost only · ready=false · never PASS · not soak<ol><li><b>Open…</b> — native file dialog (browser cannot give D:\\).</li><li>Preview → Seal → Verify / Scorecard / Require.</li><li>Recipient HTML — browser hash check only, not full verify.</li><li>Scratch — journal under ~/.proofpack, not DUP_Projects.</li></ol>"
+      },
+      es: {
+        title_console: "consola", subtitle: "Sello local SHA-256. No authentic / no C2PA. ready siempre false.",
+        banner: "sealed = hash. claims = autoafirmaciones. contract_met ≠ PASS.",
+        btn_seal: "Sellar", btn_preview: "Vista previa", btn_verify: "Verificar",
+        btn_scorecard: "Scorecard", btn_require: "Require", btn_export_html: "HTML destinatario",
+        btn_hash: "Solo hash", btn_share: "Share card", btn_journal: "Actualizar diario",
+        btn_scratch: "Scratch", btn_open: "Abrir…", btn_open_pack: "Carpeta…",
+        btn_open_policy: "Abrir…", btn_help: "Ayuda",
+        th_dark: "Oscuro", th_light: "Claro", th_sys: "Sistema", den_reg: "Normal", den_cmp: "Compacto",
+        grp_seal: "Seal", grp_tools: "Tools",
+        lbl_path: "Ruta del archivo", lbl_pack: "Pack / manifest", lbl_policy: "Policy JSON",
+        lbl_preset: "Preset claims", lbl_claims: "Claims", lbl_steps: "Steps",
+        chk_embed: "Embed", chk_sign: "Firmar local", chk_zip: "ZIP",
+        sec_log: "Sesión", sec_journal: "Diario", sec_hole: "Mapa de huecos (no PASS)",
+        hole_empty: "Ejecuta Scorecard (Verify no dibuja el mapa).", hole_proves: "Prueba", hole_does_not: "No prueba",
+        hole_rails: "Rails", hole_ras: "still_attackable",
+        hole_note: "unavailable ≠ satisfied. ≠ PASS.",
+        status_line: "Consola · v" + VERSION + " · ready=false · ≠ PASS",
+        need_path: "Indica la ruta del archivo", need_pack: "Indica el pack", need_policy: "Indica policy JSON",
+        sealing: "Seal…", verifying: "Verify…", scorecarding: "Scorecard…",
+        requiring: "Require…", exporting_html: "Export HTML…", hashing: "Hash…", sharing: "Share…",
+        help_html: "<strong>ProofPack</strong> — localhost · ready=false · never PASS · not soak"
+      },
+      pt: {
+        title_console: "console", subtitle: "Selo local SHA-256. Não authentic / não C2PA. ready sempre false.",
+        banner: "sealed = hash. claims = autoafirmações. contract_met ≠ PASS.",
+        btn_seal: "Selar", btn_preview: "Prévia", btn_verify: "Verificar",
+        btn_scorecard: "Scorecard", btn_require: "Require", btn_export_html: "HTML destinatário",
+        btn_hash: "Só hash", btn_share: "Share card", btn_journal: "Atualizar diário",
+        btn_scratch: "Scratch", btn_open: "Abrir…", btn_open_pack: "Pasta…",
+        btn_open_policy: "Abrir…", btn_help: "Ajuda",
+        th_dark: "Escuro", th_light: "Claro", th_sys: "Sistema", den_reg: "Normal", den_cmp: "Compacto",
+        grp_seal: "Seal", grp_tools: "Tools",
+        lbl_path: "Caminho do arquivo", lbl_pack: "Pack / manifest", lbl_policy: "Policy JSON",
+        lbl_preset: "Preset claims", lbl_claims: "Claims", lbl_steps: "Steps",
+        chk_embed: "Embed", chk_sign: "Assinar local", chk_zip: "ZIP",
+        sec_log: "Sessão", sec_journal: "Diário", sec_hole: "Mapa de buracos (não PASS)",
+        hole_empty: "Rode Scorecard (Verify não desenha o mapa).", hole_proves: "Prova", hole_does_not: "Não prova",
+        hole_rails: "Rails", hole_ras: "still_attackable",
+        hole_note: "unavailable ≠ satisfied. ≠ PASS.",
+        status_line: "Console · v" + VERSION + " · ready=false · ≠ PASS",
+        need_path: "Informe o caminho do arquivo", need_pack: "Informe o pack", need_policy: "Informe policy JSON",
+        sealing: "Seal…", verifying: "Verify…", scorecarding: "Scorecard…",
+        requiring: "Require…", exporting_html: "Export HTML…", hashing: "Hash…", sharing: "Share…",
+        help_html: "<strong>ProofPack</strong> — localhost · ready=false · never PASS · not soak"
+      },
+      de: {
+        title_console: "Konsole", subtitle: "Lokales SHA-256-Siegel. Nicht authentic / nicht C2PA. ready immer false.",
+        banner: "sealed = Hash. claims = Selbstaussagen. contract_met ≠ PASS.",
+        btn_seal: "Siegeln", btn_preview: "Vorschau", btn_verify: "Prüfen",
+        btn_scorecard: "Scorecard", btn_require: "Require", btn_export_html: "Empfänger-HTML",
+        btn_hash: "Nur Hash", btn_share: "Share card", btn_journal: "Journal aktualisieren",
+        btn_scratch: "Scratch", btn_open: "Öffnen…", btn_open_pack: "Ordner…",
+        btn_open_policy: "Öffnen…", btn_help: "Hilfe",
+        th_dark: "Dunkel", th_light: "Hell", th_sys: "System", den_reg: "Normal", den_cmp: "Kompakt",
+        grp_seal: "Seal", grp_tools: "Tools",
+        lbl_path: "Dateipfad", lbl_pack: "Pack / Manifest", lbl_policy: "Policy JSON",
+        lbl_preset: "Claims-Preset", lbl_claims: "Claims", lbl_steps: "Steps",
+        chk_embed: "Embed", chk_sign: "Lokal signieren", chk_zip: "ZIP",
+        sec_log: "Sitzung", sec_journal: "Journal", sec_hole: "Lochkarte (nicht PASS)",
+        hole_empty: "Zuerst Scorecard (Verify zeichnet die Karte nicht).", hole_proves: "Beweist", hole_does_not: "Beweist nicht",
+        hole_rails: "Rails", hole_ras: "still_attackable",
+        hole_note: "unavailable ≠ satisfied. ≠ PASS.",
+        status_line: "Konsole · v" + VERSION + " · ready=false · ≠ PASS",
+        need_path: "Dateipfad angeben", need_pack: "Pack angeben", need_policy: "Policy JSON angeben",
+        sealing: "Seal…", verifying: "Verify…", scorecarding: "Scorecard…",
+        requiring: "Require…", exporting_html: "Export HTML…", hashing: "Hash…", sharing: "Share…",
+        help_html: "<strong>ProofPack</strong> — localhost · ready=false · never PASS · not soak"
       }
     };
+
     var lang = "ru";
+    var theme = "dark";
+    var density = "regular";
     try {
       var s = localStorage.getItem("proofpack_lang");
-      if (s === "en" || s === "ru") lang = s;
+      if (LANGS.indexOf(s) >= 0) lang = s;
+      var th = localStorage.getItem("proofpack_theme");
+      if (th === "dark" || th === "light" || th === "system") theme = th;
+      var den = localStorage.getItem("proofpack_density");
+      if (den === "regular" || den === "compact") density = den;
     } catch (e) {}
 
-    function t(k) { return (I18N[lang] && I18N[lang][k]) || I18N.ru[k] || k; }
-    function pick(ru, en) { return lang === "en" ? (en || ru || "") : (ru || en || ""); }
+    function t(k) {
+      return (I18N[lang] && I18N[lang][k]) || (I18N.en && I18N.en[k]) || (I18N.ru && I18N.ru[k]) || k;
+    }
+    function pick(ru, en) { return (lang === "ru" ? (ru || en || "") : (en || ru || "")); }
     function now() { return new Date().toLocaleTimeString(); }
     function log(msg) {
       var el = document.getElementById("log");
@@ -275,20 +417,68 @@
       toast.className = "on";
       setTimeout(function () { toast.className = ""; }, 2500);
     }
+    function syncPathRead() {
+      var p = document.getElementById("path").value.trim();
+      var pk = document.getElementById("pack").value.trim();
+      document.getElementById("pathRead").textContent =
+        (p ? ("file: " + p) : "file: —") + (pk ? (" · pack: " + pk) : "");
+    }
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", theme);
+      document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-theme-set") === theme);
+      });
+    }
+    function applyDensity() {
+      document.documentElement.setAttribute("data-density", density);
+      document.querySelectorAll("[data-den]").forEach(function (b) {
+        b.classList.toggle("on", b.getAttribute("data-den") === density);
+      });
+    }
     function applyI18n() {
       document.documentElement.lang = lang;
       document.querySelectorAll("[data-i18n]").forEach(function (el) {
         el.textContent = t(el.getAttribute("data-i18n"));
       });
-      document.getElementById("langRu").classList.toggle("active", lang === "ru");
-      document.getElementById("langEn").classList.toggle("active", lang === "en");
-      document.getElementById("status").textContent = t("ready");
-      document.title = "ProofPack — " + t("title_console") + " 0.9.4";
+      document.querySelectorAll("[data-lang]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-lang") === lang);
+        b.classList.toggle("on", b.getAttribute("data-lang") === lang);
+      });
+      document.getElementById("status").textContent = t("status_line");
+      document.title = "ProofPack — " + t("title_console") + " " + VERSION;
+      document.getElementById("helpPanel").innerHTML = t("help_html");
+      applyTheme();
+      applyDensity();
     }
     function setLang(next) {
-      lang = next === "en" ? "en" : "ru";
+      lang = LANGS.indexOf(next) >= 0 ? next : "en";
       try { localStorage.setItem("proofpack_lang", lang); } catch (e) {}
       applyI18n();
+    }
+    function setTheme(next) {
+      theme = next;
+      try { localStorage.setItem("proofpack_theme", theme); } catch (e) {}
+      applyTheme();
+    }
+    function setDensity(next) {
+      density = next === "compact" ? "compact" : "regular";
+      try { localStorage.setItem("proofpack_density", density); } catch (e) {}
+      applyDensity();
+    }
+    function toggleHelp() {
+      document.getElementById("helpPanel").classList.toggle("open");
+    }
+    function tickClocks() {
+      function fmt(tz) {
+        try {
+          return new Intl.DateTimeFormat("en-GB", {
+            timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+          }).format(new Date());
+        } catch (e) { return "--:--:--"; }
+      }
+      var loc = new Date().toLocaleTimeString();
+      document.getElementById("clocks").textContent =
+        "LOC " + loc + " · UTC " + fmt("UTC") + " · NY " + fmt("America/New_York") + " · LON " + fmt("Europe/London");
     }
     function lines(id) {
       return document.getElementById(id).value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
@@ -300,12 +490,21 @@
       var bar = document.getElementById("busybar");
       if (bar) bar.className = busyCount > 0 ? "on" : "";
       document.querySelectorAll("header button, main button").forEach(function (b) {
-        if (b.id === "langRu" || b.id === "langEn") return;
+        if (b.getAttribute("data-lang") || b.getAttribute("data-theme-set") || b.getAttribute("data-den") || b.id === "btnHelp") return;
         b.disabled = busyCount > 0;
       });
     }
+    function apiHeaders(extra) {
+      var h = { "Content-Type": "application/json", "X-ProofPack-Token": TOKEN };
+      if (extra) Object.keys(extra).forEach(function (k) { h[k] = extra[k]; });
+      return h;
+    }
     function api(path, opts) {
       opts = opts || {};
+      opts.headers = opts.headers || apiHeaders();
+      if (opts.method && opts.method.toUpperCase() === "POST" && !opts.headers["X-ProofPack-Token"]) {
+        opts.headers["X-ProofPack-Token"] = TOKEN;
+      }
       return fetch(path, opts).then(function (res) {
         return res.json().then(function (data) {
           if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
@@ -321,9 +520,9 @@
         el.appendChild(li);
       });
       if (!(items || []).length) {
-        var li = document.createElement("li");
-        li.textContent = "—";
-        el.appendChild(li);
+        var empty = document.createElement("li");
+        empty.textContent = "—";
+        el.appendChild(empty);
       }
     }
     function renderHoleMap(sc) {
@@ -371,6 +570,59 @@
         rasEl.appendChild(li);
       }
     }
+    function openFile() {
+      setBusy(true);
+      api("/api/browse-file", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ path: document.getElementById("path").value.trim() })
+      }).then(function (d) {
+        if (d.cancelled) { flash("cancelled", true); return; }
+        if (!d.ok) throw new Error(d.error || "browse failed");
+        document.getElementById("path").value = d.path;
+        syncPathRead();
+        flash(d.path);
+        log("open file " + d.path);
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      }).finally(function () { setBusy(false); });
+    }
+    function openPack() {
+      setBusy(true);
+      api("/api/browse-folder", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ path: document.getElementById("pack").value.trim() })
+      }).then(function (d) {
+        if (d.cancelled) { flash("cancelled", true); return; }
+        if (!d.ok) throw new Error(d.error || "browse failed");
+        document.getElementById("pack").value = d.path;
+        syncPathRead();
+        flash(d.path);
+        log("open pack " + d.path);
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      }).finally(function () { setBusy(false); });
+    }
+    function openPolicy() {
+      setBusy(true);
+      api("/api/browse-file", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ path: document.getElementById("policy").value.trim() })
+      }).then(function (d) {
+        if (d.cancelled) { flash("cancelled", true); return; }
+        if (!d.ok) throw new Error(d.error || "browse failed");
+        document.getElementById("policy").value = d.path;
+        flash(d.path);
+        log("open policy " + d.path);
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      }).finally(function () { setBusy(false); });
+    }
     function seal(dry) {
       var path = document.getElementById("path").value.trim();
       if (!path) { flash(t("need_path"), true); return; }
@@ -380,7 +632,7 @@
       setBusy(true);
       api("/api/seal", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders(),
         body: JSON.stringify({
           path: path,
           dry_run: !!dry,
@@ -394,6 +646,7 @@
         })
       }).then(function (d) {
         if (!dry && d.pack_dir) document.getElementById("pack").value = d.pack_dir;
+        syncPathRead();
         flash(pick(d.note_ru, d.note_en) || d.status);
         log(JSON.stringify(d).slice(0, 900));
         refreshJournal();
@@ -410,7 +663,7 @@
       setBusy(true);
       api("/api/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders(),
         body: JSON.stringify({ pack: pack })
       }).then(function (d) {
         flash(pick(d.note_ru, d.note_en) || d.verdict, !d.ok);
@@ -429,7 +682,7 @@
       setBusy(true);
       api("/api/scorecard", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders(),
         body: JSON.stringify({ pack: pack })
       }).then(function (d) {
         var sc = d.scorecard || {};
@@ -445,6 +698,32 @@
         );
         renderHoleMap(sc);
         log("hole map rendered · residual=" + (sc.residual_count || 0));
+      }).catch(function (e) {
+        flash(e.message, true);
+        log("FAIL " + e.message);
+      }).finally(function () { setBusy(false); });
+    }
+    function requireGate() {
+      var pack = document.getElementById("pack").value.trim() || document.getElementById("path").value.trim();
+      var policy = document.getElementById("policy").value.trim();
+      if (!pack) { flash(t("need_pack"), true); return; }
+      if (!policy) { flash(t("need_policy"), true); return; }
+      flash(t("requiring"));
+      log("require " + pack + " policy=" + policy);
+      setBusy(true);
+      api("/api/require", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ pack: pack, policy: policy })
+      }).then(function (d) {
+        var r = d.result || {};
+        flash(
+          pick(d.note_ru, d.note_en) +
+            " · contract_met=" + !!r.contract_met +
+            " · ≠ PASS",
+          !r.contract_met
+        );
+        log(JSON.stringify(d).slice(0, 900));
       }).catch(function (e) {
         flash(e.message, true);
         log("FAIL " + e.message);
@@ -470,7 +749,7 @@
       setBusy(true);
       api("/api/share", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders(),
         body: JSON.stringify({ pack: pack })
       }).then(function (d) {
         flash(pick("Карточка готова (см. журнал сессии)", "Share card ready (see session log)"));
@@ -488,7 +767,7 @@
       setBusy(true);
       api("/api/export-html", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: apiHeaders(),
         body: JSON.stringify({ pack: pack })
       }).then(function (d) {
         flash(pick(d.note_ru, d.note_en) + " · " + (d.path || ""), false);
@@ -512,14 +791,54 @@
         document.getElementById("journal").textContent = "FAIL " + e.message;
       });
     }
+    function refreshScratch() {
+      api("/api/scratch").then(function (d) {
+        document.getElementById("scratchLine").textContent =
+          "scratch: " + (d.journal_path || "—") + " · ready=false · ≠ PASS";
+        log(JSON.stringify(d));
+      }).catch(function (e) {
+        flash(e.message, true);
+      });
+    }
+    function bootHealth() {
+      api("/api/health").then(function (d) {
+        document.getElementById("healthPill").textContent =
+          "v" + (d.version || VERSION) + " · ready=" + String(!!d.ready);
+        if (d.scratch && d.scratch.journal_path) {
+          document.getElementById("scratchLine").textContent =
+            "scratch: " + d.scratch.journal_path + " · ready=false";
+        }
+      }).catch(function () {
+        document.getElementById("healthPill").textContent = "health fail · ready=false";
+      });
+    }
+
     window.PP = {
-      seal: seal, verify: verify, scorecard: scorecard, exportHtml: exportHtml,
-      hash: hash, share: share, refreshJournal: refreshJournal, setLang: setLang
+      seal: seal, verify: verify, scorecard: scorecard, requireGate: requireGate,
+      exportHtml: exportHtml, hash: hash, share: share, refreshJournal: refreshJournal,
+      refreshScratch: refreshScratch, openFile: openFile, openPack: openPack,
+      openPolicy: openPolicy, setLang: setLang
     };
-    document.getElementById("langRu").onclick = function () { setLang("ru"); };
-    document.getElementById("langEn").onclick = function () { setLang("en"); };
+    window.toggleHelp = toggleHelp;
+
+    document.querySelectorAll("[data-lang]").forEach(function (b) {
+      b.onclick = function () { setLang(b.getAttribute("data-lang")); };
+    });
+    document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+      b.onclick = function () { setTheme(b.getAttribute("data-theme-set")); };
+    });
+    document.querySelectorAll("[data-den]").forEach(function (b) {
+      b.onclick = function () { setDensity(b.getAttribute("data-den")); };
+    });
+    document.getElementById("path").addEventListener("input", syncPathRead);
+    document.getElementById("pack").addEventListener("input", syncPathRead);
+
     applyI18n();
-    log("UI v0.9.4 ready · lang=" + lang + " · hole map != PASS");
+    syncPathRead();
+    tickClocks();
+    setInterval(tickClocks, 1000);
+    bootHealth();
+    log("UI v" + VERSION + " · lang=" + lang + " · hole map != PASS · ready=false");
     refreshJournal();
   })();
   </script>

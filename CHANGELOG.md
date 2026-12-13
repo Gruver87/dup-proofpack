@@ -4,6 +4,20 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+## 0.9.8 — 2026-12-14
+
+Target release: v0.9.8
+
+- **Console kit (ProofPack skills, not Faultline suite):** Open… file dialog,
+  pack Folder…, policy Open…, RU/EN/ES/PT/DE chrome, dark/light/system, density,
+  world clocks, Help, Scratch map. Loopback ``Host`` + CSRF ``X-ProofPack-Token``
+  on POST. ``X-Frame-Options: DENY`` + ``CSP frame-ancestors 'none'``.
+  ``/api/health`` and payloads keep ``ready=false``. Require wired in UI.
+  Honesty copy: status ≠ Ready/Готово; hole map after Scorecard only; Verify
+  button not pre-green. Screenshots ``docs/console/``. Deliberation
+  ``docs/deliberation/*0.9.8*``. Version align README / server.json / CITATION.
+  Docs: ``docs/CONSOLE.md``. Not PASS / not soak.
+
 ## 0.9.7 — 2026-12-13
 
 Target release: v0.9.7
