@@ -18,7 +18,6 @@ from typing import Any
 
 from proofpack import (
     TEMPORAL_ANCHORED,
-    TEMPORAL_PENDING,
     TEMPORAL_UNANCHORED,
 )
 from proofpack.hashutil import sha256_bytes

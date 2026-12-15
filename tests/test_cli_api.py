@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 from proofpack.cli import main
 from proofpack.dashboard.server import _hash_payload, _seal_payload, _verify_payload

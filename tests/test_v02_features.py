@@ -1,7 +1,6 @@
 from pathlib import Path
 
 from proofpack.cli import main
-from proofpack.packio import export_zip
 from proofpack.presets import apply_preset, list_presets
 from proofpack.seal import seal_directory, seal_path
 from proofpack.sign import generate_keypair
@@ -45,7 +44,6 @@ def test_cli_keygen_and_sign(tmp_path: Path, monkeypatch, capsys):
     src = tmp_path / "g.txt"
     src.write_text("g", encoding="utf-8")
     # seal with sign via API using key_dir through seal_path + sign_manifest path
-    from proofpack.seal import seal_path
     from proofpack.sign import sign_manifest
     from proofpack.manifest import save_manifest
     from proofpack.report import build_honesty_report

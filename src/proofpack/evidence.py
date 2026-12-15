@@ -17,14 +17,11 @@ from typing import Any
 from proofpack import (
     SIG_INVALID,
     SIG_NONE,
-    SIG_UNSIGNED,
     SIG_VALID,
     TEMPORAL_ANCHORED,
     TEMPORAL_PENDING,
     TEMPORAL_REFUSED,
-    TEMPORAL_UNANCHORED,
     VERIFY_MISMATCH,
-    VERIFY_MISSING,
     VERIFY_OK,
 )
 

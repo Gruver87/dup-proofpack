@@ -23,7 +23,6 @@ from proofpack.release_honesty import (
     DEFAULT_SIGNER_WORKFLOW,
     PREDICATE_TYPE,
 )
-from proofpack.verify import VerifyError
 from proofpack.verify_online import VERIFY_MODE_OFFLINE, verify_pack_modes
 
 SCHEMA = "proofpack.rail_scorecard.v1"

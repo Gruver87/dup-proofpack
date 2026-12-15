@@ -12,9 +12,8 @@ from proofpack.diff import diff_packs
 from proofpack.hashutil import sha256_file
 from proofpack.journal import verify_journal
 from proofpack.policy import policy_check_payload
-from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, seal_path
-from proofpack.verify import VerifyError, verify_pack
+from proofpack.verify import VerifyError
 
 # TDQS-oriented tool defs (Glama): purpose + when/when-not + annotations +
 # per-param descriptions + documented outputSchema. Score ≠ PASS ≠ soak.

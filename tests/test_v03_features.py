@@ -6,7 +6,6 @@ from proofpack.agent import structured_agent_claims
 from proofpack.diff import diff_packs
 from proofpack.journal import append_event, verify_journal
 from proofpack.merkle import merkle_root_hex
-from proofpack.manifest import FileEntry
 from proofpack.policy import PolicyError, check_claims_and_steps, policy_check_payload
 from proofpack.report import build_honesty_report, integrity_ok
 from proofpack.seal import SealError, close_pack, seal_path, seal_paths
