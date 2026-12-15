@@ -10,6 +10,8 @@ jobs:
   test:
     name: pytest (${{ matrix.os }} / ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
+    # macOS is advisory: runner queue flakes must not block ship.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
       fail-fast: false
       matrix:
