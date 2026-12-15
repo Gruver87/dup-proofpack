@@ -4,6 +4,14 @@ Honesty: versions document shipped evidence only. Green CI ≠ soak. Optional ra
 
 ## Unreleased (master)
 
+## 0.9.9 — 2026-12-15
+
+Target release: v0.9.9
+
+Product README: one-screen install / seal / verify / MCP / CLI. Repeated
+disclaimer rhetoric and peer comparison tables moved out of the hero into
+[`docs/PEERS.md`](docs/PEERS.md) / glossary. MCP surface unchanged (11 tools).
+
 ## 0.9.8 — 2026-12-14
 
 Target release: v0.9.8
