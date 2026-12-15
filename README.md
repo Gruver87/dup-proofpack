@@ -17,8 +17,7 @@
 
 [![Watch ProofPack cinema EN](https://raw.githubusercontent.com/Gruver87/dup-presenter/main/docs/media/dup-proofpack-cinema-en-thumb.jpg)](https://github.com/Gruver87/dup-presenter/releases/download/media-dup-proofpack-cinema/dup-proofpack-cinema-en.mp4)
 
-Flagship trailer (EN/RU, 1080p) — [`dup-presenter`](https://github.com/Gruver87/dup-presenter) · [**`media-dup-proofpack-cinema`**](https://github.com/Gruver87/dup-presenter/releases/tag/media-dup-proofpack-cinema).  
-**Honesty:** trailer ≠ PASS ≠ authentic ≠ soak.
+Flagship trailer (EN/RU, 1080p) — [`dup-presenter`](https://github.com/Gruver87/dup-presenter) · [**`media-dup-proofpack-cinema`**](https://github.com/Gruver87/dup-presenter/releases/tag/media-dup-proofpack-cinema).
 
 ## Что делает
 
