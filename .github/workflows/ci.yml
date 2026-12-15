@@ -10,12 +10,11 @@ jobs:
   test:
     name: pytest (${{ matrix.os }} / ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    # macOS is advisory: runner queue flakes must not block ship.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Hard gate: Linux + Windows only (macOS Actions queue/cancel noise).
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.12"]
         include:
           - os: ubuntu-latest
