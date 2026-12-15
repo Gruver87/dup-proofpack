@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dup-proofpack"
 version = "0.9.9"
-description = "Local + hybrid fail-closed content seal — RAS, triad, scorecard, operator policy gate, key lifecycle, lineage. Not C2PA."
+description = "Cryptographic seal and integrity verification for files, builds, and AI-agent logs with explicit verification scope."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -15,7 +15,7 @@ keywords = [
   "content-integrity",
   "attestation",
   "fail-closed",
-  "residual-attack-surface",
+  "integrity",
   "opentimestamps",
   "sigstore",
   "rekor",
@@ -24,7 +24,6 @@ keywords = [
   "agent",
   "dup-labs",
   "proofpack",
-  "honesty",
   "timestamping",
 ]
 classifiers = [
